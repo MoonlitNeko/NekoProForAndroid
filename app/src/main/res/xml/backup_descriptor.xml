@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content xmlns:tools="http://schemas.android.com/tools"
+                     tools:ignore="FullBackupContent">
+    <exclude domain="database" path="sager_net.db"/>
+    <exclude domain="database" path="configuration.db"/>
+    <exclude domain="device_database" path="configuration.db"/>
+</full-backup-content>

@@ -312,7 +312,7 @@ func NewLoadBalance(ctx context.Context, router adapter.Router, logger log.Conte
 		strategy:                     options.Strategy,
 		link:                         link,
 		interval:                     interval,
-		tolerance:                    options.Tolerance,
+		tolerance:                    options.Tolerance.Milliseconds(),
 		idleTimeout:                  idleTimeout,
 		stallTimeout:                 urltestPkg.DefaultFirstByteStallTimeout,
 		interruptExternalConnections: options.InterruptExistConnections,

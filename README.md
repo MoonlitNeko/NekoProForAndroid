@@ -1,6 +1,6 @@
-# LxBox
+# Neko Max for Android
 
-LxBox is an Android proxy client based on [OwnBox](https://github.com/Own716/OwnBoxForAndroid),
+Neko Max is an Android proxy client based on [OwnBox](https://github.com/Own716/OwnBoxForAndroid),
 with the core swapped to [sing-box-lx](https://github.com/Leadaxe/sing-box-lx)
 (a thin sing-box fork adding XHTTP transport, AmneziaWG 3.x, MASQUE and more).
 
@@ -11,4 +11,4 @@ with the core swapped to [sing-box-lx](https://github.com/Leadaxe/sing-box-lx)
 ## License
 
 GPL-3.0, same as OwnBox. All upstream copyright notices are retained.
-LxBox is not affiliated with the OwnBox or sing-box-lx authors.
+Neko Max is not affiliated with the OwnBox or sing-box-lx authors.

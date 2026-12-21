@@ -38,9 +38,9 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=26.12.17"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=26.12.17-preview"),
-    ("VERSION_CODE=632", "VERSION_CODE=637"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=26.12.18"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=26.12.18-preview"),
+    ("VERSION_CODE=632", "VERSION_CODE=638"),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.8"),
 ])
 
@@ -128,6 +128,23 @@ for f in pathlib.Path("app/src/main/res").glob("values*/strings.xml"):
         print(f"app_name -> Neko Max in {f}")
 if count == 0:
     raise SystemExit("app_name OwnBox not found in strings.xml")
+
+# Branding: drawer title + user-visible OwnBox strings -> Neko Max
+patch("app/src/main/res/layout/layout_main.xml", [
+    ('android:text="OwnBox"', 'android:text="Neko Max"'),
+])
+patch("app/src/main/java/io/nekohasekai/sagernet/fmt/PluginEntry.kt", [
+    ("https://t.me/OwnBoxs", "https://t.me/Nekoboxmax"),
+])
+for f in ["app/src/main/java/io/nekohasekai/sagernet/ui/UiScaleSettingsActivity.kt",
+          "app/src/main/java/io/nekohasekai/sagernet/utils/CrashHandler.kt",
+          "app/src/main/java/io/nekohasekai/sagernet/ui/WebviewFragment.kt"]:
+    patch(f, [("OwnBox", "Neko Max")])
+for f in pathlib.Path("app/src/main/res").glob("values*/strings.xml"):
+    t = f.read_text()
+    if "OwnBox" in t:
+        f.write_text(t.replace("OwnBox", "Neko Max"))
+        print(f"OwnBox -> Neko Max in {f}")
 PY
 
 echo ">> Writing Neko Max README"

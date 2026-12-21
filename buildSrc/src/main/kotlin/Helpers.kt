@@ -201,10 +201,10 @@ fun Project.setupApp() {
                 outputFileName = if (isPreview) {
                     outputFileName.replace(
                         project.name,
-                        "OwnBox-" + requireMetadata().getProperty("PRE_VERSION_NAME")
+                        "NekoMax-" + requireMetadata().getProperty("PRE_VERSION_NAME")
                     ).replace("-preview", "")
                 } else {
-                    outputFileName.replace(project.name, "OwnBox-$versionName")
+                    outputFileName.replace(project.name, "NekoMax-$versionName")
                         .replace("-release", "")
                         .replace("-oss", "")
                 }

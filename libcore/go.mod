@@ -107,6 +107,10 @@ require (
 // 官方内核：构建时由 buildScript/lib/core/get_source.sh 按 nb4a.properties 的
 // SINGBOX_VERSION 克隆并校验 SagerNet/sing-box 到仓库同级目录（../../sing-box）。
 replace github.com/sagernet/sing-box => ../../sing-box
+replace github.com/sagernet/wireguard-go => ../../sing-box/submodules/wireguard-go
+replace github.com/metacubex/utls => ../../sing-box/submodules/utls
+replace github.com/sagernet/sing-tun => ../../sing-box/submodules/sing-tun
+replace github.com/sagernet/sing-quic => ../../sing-box/submodules/sing-quic
 
 // sing-juicity v0.3.0 尚未适配 sing-box v1.15.0-alpha.16 的 sing-quic Dial/Listen 新签名
 replace github.com/exclavenetwork/sing-juicity => ./third_party/sing-juicity

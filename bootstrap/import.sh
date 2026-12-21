@@ -81,6 +81,12 @@ patch("libcore/protocol/loadbalance/outbound.go", [
      "tolerance:                    options.Tolerance.Milliseconds(),"),
 ])
 
+# lx TLS fragment options are a method string, record_fragment merged into it
+patch("libcore/box.go", [
+    ("naiveOpt.TLS.Fragment = false", 'naiveOpt.TLS.Fragment = ""'),
+    ("naiveOpt.TLS.RecordFragment = false", "naiveOpt.TLS.RecordFragmentSetLx = false"),
+])
+
 # App display name
 count = 0
 for f in pathlib.Path("app/src/main/res").glob("values*/strings.xml"):

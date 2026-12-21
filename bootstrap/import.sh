@@ -64,6 +64,17 @@ patch("libcore/build.sh", [
      "-tags='with_conntrack,with_quic,with_wireguard,with_utls,with_clash_api,with_xhttp'"),
 ])
 
+# lx carries forked deps as submodules; its go.mod replaces are ignored when
+# libcore is the main module, so mirror them here.
+patch("libcore/go.mod", [
+    ("replace github.com/sagernet/sing-box => ../../sing-box",
+     "replace github.com/sagernet/sing-box => ../../sing-box\n"
+     "replace github.com/sagernet/wireguard-go => ../../sing-box/submodules/wireguard-go\n"
+     "replace github.com/metacubex/utls => ../../sing-box/submodules/utls\n"
+     "replace github.com/sagernet/sing-tun => ../../sing-box/submodules/sing-tun\n"
+     "replace github.com/sagernet/sing-quic => ../../sing-box/submodules/sing-quic"),
+])
+
 # App display name
 count = 0
 for f in pathlib.Path("app/src/main/res").glob("values*/strings.xml"):

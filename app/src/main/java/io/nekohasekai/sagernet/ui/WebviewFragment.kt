@@ -210,7 +210,7 @@ class WebviewFragment : ToolbarFragment(R.layout.layout_webview), Toolbar.OnMenu
                             secondaryPath: "",
                             password: secret,
                             uuid: targetUuid,
-                            label: "Neko Max 本地内核",
+                            label: "NekoPro 本地内核",
                             disableUpgradeCore: true,
                             disableTunMode: false
                         });

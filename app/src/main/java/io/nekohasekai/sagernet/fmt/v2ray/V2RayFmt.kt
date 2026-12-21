@@ -798,9 +798,6 @@ fun buildSingBoxOutboundStreamSettings(bean: StandardV2RayBean): V2RayTransportO
                 mode = normalizeXhttpMode(bean.xhttpMode)
                 host = bean.host.takeIf { it.isNotBlank() }
                 path = bean.path.takeIf { it.isNotBlank() } ?: "/"
-                // Neko Max: do NOT set no_grpc_header. Behind Cloudflare/CDN the
-                // Content-Type: application/grpc header is load-bearing for
-                // stream-one response streaming; omitting it hangs/resets.
             }
             
             // Merge xhttpExtra JSON config if present

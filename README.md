@@ -6,7 +6,7 @@ with the core swapped to [sing-box-lx](https://github.com/Leadaxe/sing-box-lx)
 
 - Upstream base: OwnBox 26.12.12 (`1afa21c`)
 - Core: sing-box-lx `v1.15.0-lx.1-rc.8` (sing-box 1.15 base), XHTTP enabled (`with_xhttp`)
-- Package name kept as `com.ownbox.app` so it can upgrade over an existing OwnBox install.
+- Package name `com.nekomax.app`, independent from OwnBox (`com.ownbox.app`), so both can be installed side by side.
 
 ## License
 

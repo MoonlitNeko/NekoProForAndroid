@@ -10,8 +10,8 @@ import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 
 open class OwnBoxWidgetProvider : AppWidgetProvider() {
     companion object {
-        const val ACTION_TOGGLE = "com.ownbox.app.widget.ACTION_TOGGLE"
-        const val ACTION_REFRESH = "com.ownbox.app.widget.ACTION_REFRESH"
+        const val ACTION_TOGGLE = "com.nekomax.app.widget.ACTION_TOGGLE"
+        const val ACTION_REFRESH = "com.nekomax.app.widget.ACTION_REFRESH"
 
         fun updateWidgets(context: Context) {
             if (SagerNet.application.isBgProcess) {

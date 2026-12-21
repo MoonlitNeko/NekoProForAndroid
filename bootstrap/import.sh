@@ -38,9 +38,9 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=26.12.13"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=26.12.13-preview"),
-    ("VERSION_CODE=632", "VERSION_CODE=633"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=26.12.14"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=26.12.14-preview"),
+    ("VERSION_CODE=632", "VERSION_CODE=634"),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.8"),
 ])
 
@@ -95,6 +95,16 @@ patch("buildSrc/src/main/kotlin/Helpers.kt", [
      'outputFileName.replace(project.name, "NekoMax-$versionName")'),
 ])
 
+
+# Independent package name so Neko Max coexists with OwnBox
+patch("nb4a.properties", [
+    ("PACKAGE_NAME=com.ownbox.app", "PACKAGE_NAME=com.nekomax.app"),
+])
+for f in ["app/src/main/res/xml/shortcuts.xml",
+          "app/src/main/java/io/nekohasekai/sagernet/widget/OwnBoxWidgetProvider.kt",
+          "app/src/main/java/io/nekohasekai/sagernet/Constants.kt"]:
+    patch(f, [("com.ownbox.app", "com.nekomax.app")])
+
 # App display name
 count = 0
 for f in pathlib.Path("app/src/main/res").glob("values*/strings.xml"):
@@ -118,7 +128,7 @@ with the core swapped to [sing-box-lx](https://github.com/Leadaxe/sing-box-lx)
 
 - Upstream base: OwnBox 26.12.12 (`1afa21c`)
 - Core: sing-box-lx `v1.15.0-lx.1-rc.8` (sing-box 1.15 base), XHTTP enabled (`with_xhttp`)
-- Package name kept as `com.ownbox.app` so it can upgrade over an existing OwnBox install.
+- Package name `com.nekomax.app`, independent from OwnBox (`com.ownbox.app`), so both can be installed side by side.
 
 ## License
 

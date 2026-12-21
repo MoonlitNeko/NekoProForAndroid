@@ -4,6 +4,8 @@
 # when present; otherwise generates an ephemeral CI keystore (signature
 # differs between builds until secrets are configured).
 set -euo pipefail
+exec > >(tee /tmp/nekomax-build.log) 2>&1
+trap 'echo "::error::BUILD FAILED at line $LINENO"; grep -iE "error:|e: file|FAILED|undefined:|unknown field|no required module" /tmp/nekomax-build.log | tail -25 | while IFS= read -r l; do echo "::error::$l"; done' ERR
 
 echo ">> Preparing sing-box-lx source"
 bash buildScript/lib/core/get_source.sh

@@ -38,9 +38,9 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=26.12.15"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=26.12.15-preview"),
-    ("VERSION_CODE=632", "VERSION_CODE=635"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=26.12.16"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=26.12.16-preview"),
+    ("VERSION_CODE=632", "VERSION_CODE=636"),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.8"),
 ])
 
@@ -93,6 +93,12 @@ patch("app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/V2RayFmt.kt", [
     ("                no_grpc_header = com.google.gson.JsonPrimitive(true)\n", ""),
 ])
 
+# TG update channel: OwnBox upstream channel -> Neko Max channel
+for f in ["app/src/main/java/io/nekohasekai/sagernet/ui/RouteFragment.kt",
+          "app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt",
+          "app/src/main/java/io/nekohasekai/sagernet/ui/AboutFragment.kt"]:
+    patch(f, [("https://t.me/OwnBoxs", "https://t.me/Nekoboxmax")])
+
 # APK output filename prefix
 patch("buildSrc/src/main/kotlin/Helpers.kt", [
     ('"OwnBox-" + requireMetadata().getProperty("PRE_VERSION_NAME")',
@@ -134,6 +140,7 @@ with the core swapped to [sing-box-lx](https://github.com/Leadaxe/sing-box-lx)
 
 - Upstream base: OwnBox 26.12.12 (`1afa21c`)
 - Core: sing-box-lx `v1.15.0-lx.1-rc.8` (sing-box 1.15 base), XHTTP enabled (`with_xhttp`)
+- Telegram channel: https://t.me/Nekoboxmax
 - Package name `com.nekomax.app`, independent from OwnBox (`com.ownbox.app`), so both can be installed side by side.
 
 ## License

@@ -88,7 +88,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                 context.launchCustomTab("https://github.com/Own716/OwnBoxForAndroid")
             }
             addAboutLink(R.drawable.ic_about_channel, getString(R.string.about_channel), external = true) {
-                context.launchCustomTab("https://t.me/OwnBoxs")
+                context.launchCustomTab("https://t.me/Nekoboxmax")
             }
             addAboutLink(R.drawable.ic_about_license, getString(R.string.about_license), getString(R.string.about_gpl)) {
                 showLicense(it)

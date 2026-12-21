@@ -719,7 +719,7 @@ class MainActivity : ThemedActivity(),
             }
             .setNeutralButton(android.R.string.cancel, null)
             .setNeutralButton(R.string.action_learn_more) { _, _ ->
-                launchCustomTab("https://t.me/OwnBoxs")
+                launchCustomTab("https://t.me/Nekoboxmax")
             }
             .showSmooth()
     }
@@ -1473,7 +1473,7 @@ class MainActivity : ThemedActivity(),
             R.id.nav_logcat -> displayFragment(LogcatFragment())
             R.id.nav_live_graphs -> displayFragment(LiveGraphsFragment())
             R.id.nav_faq -> {
-                launchCustomTab("https://t.me/OwnBoxs")
+                launchCustomTab("https://t.me/Nekoboxmax")
                 return false
             }
 

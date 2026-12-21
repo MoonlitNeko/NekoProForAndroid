@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <EditTextPreference
+        app:key="name"
+        app:title="@string/profile_name"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        app:key="serverAddress"
+        app:title="@string/server_address"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        app:key="serverPort"
+        app:title="@string/server_port"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        app:key="username"
+        app:title="Username"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        app:dialogLayout="@layout/layout_password_dialog"
+        app:key="password"
+        app:title="Password" />
+
+    <EditTextPreference
+        app:key="sni"
+        app:title="SNI"
+        app:useSimpleSummaryProvider="true" />
+
+    <SwitchPreferenceCompat
+        app:defaultValue="false"
+        app:key="quic"
+        app:title="HTTP/3 (QUIC)" />
+
+    <EditTextPreference
+        app:key="network"
+        app:title="Network (tcp/udp)"
+        app:useSimpleSummaryProvider="true" />
+
+    <SwitchPreferenceCompat
+        app:defaultValue="false"
+        app:key="insecure"
+        app:title="Allow insecure" />
+
+    <EditTextPreference
+        app:key="extraJson"
+        app:title="Extra JSON (advanced)"
+        app:useSimpleSummaryProvider="true" />
+
+</PreferenceScreen>

@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <EditTextPreference
+        app:key="name"
+        app:title="@string/profile_name"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        app:key="serverAddress"
+        app:title="@string/server_address"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        app:key="serverPort"
+        app:title="@string/server_port"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        app:key="username"
+        app:title="Username"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        app:dialogLayout="@layout/layout_password_dialog"
+        app:key="password"
+        app:title="Password" />
+
+    <EditTextPreference
+        app:key="network"
+        app:title="Network (udp/tcp)"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        app:key="certificate"
+        app:title="CA certificate (PEM)"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        app:key="clientCertificate"
+        app:title="Client certificate (PEM)"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        app:dialogLayout="@layout/layout_password_dialog"
+        app:key="clientKey"
+        app:title="Client key (PEM)" />
+
+    <EditTextPreference
+        app:key="controlWrapType"
+        app:title="Control wrap (tls_auth/tls_crypt/tls_crypt_v2)"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        app:key="controlWrapKey"
+        app:title="Control wrap key"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        app:key="sni"
+        app:title="Server name"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        app:key="mtu"
+        app:title="MTU"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        app:key="extraJson"
+        app:title="Extra JSON (advanced)"
+        app:useSimpleSummaryProvider="true" />
+
+</PreferenceScreen>

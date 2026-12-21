@@ -38,9 +38,9 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=26.12.18"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=26.12.18-preview"),
-    ("VERSION_CODE=632", "VERSION_CODE=638"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=26.12.19"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=26.12.19-preview"),
+    ("VERSION_CODE=632", "VERSION_CODE=639"),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.8"),
 ])
 
@@ -58,10 +58,10 @@ patch("buildScript/lib/core/get_source.sh", [
      'echo ">> Verified sing-box-lx $SINGBOX_VERSION at $ACTUAL_COMMIT"'),
 ])
 
-# Enable XHTTP transport from lx
+# Enable XHTTP + lx extra protocols (TrustTunnel/MASQUE/OpenVPN/OpenConnect/IKEv2)
 patch("libcore/build.sh", [
     ("-tags='with_conntrack,with_quic,with_wireguard,with_utls,with_clash_api'",
-     "-tags='with_conntrack,with_quic,with_wireguard,with_utls,with_clash_api,with_xhttp'"),
+     "-tags='with_conntrack,with_quic,with_wireguard,with_utls,with_clash_api,with_xhttp,with_trusttunnel,with_openvpn,with_openconnect,with_ikev2'"),
 ])
 
 # lx carries forked deps as submodules; its go.mod replaces are ignored when
@@ -145,7 +145,192 @@ for f in pathlib.Path("app/src/main/res").glob("values*/strings.xml"):
     if "OwnBox" in t:
         f.write_text(t.replace("OwnBox", "Neko Max"))
         print(f"OwnBox -> Neko Max in {f}")
+# --- lx extra protocols: TrustTunnel/MASQUE/OpenVPN/OpenConnect/IKEv2 ---
+# Kernel registration whitelist (libcore/box_include.go)
+patch("libcore/box_include.go", [
+    ('"github.com/sagernet/sing-box/protocol/http"',
+     '"github.com/sagernet/sing-box/protocol/http"\n\t"github.com/sagernet/sing-box/protocol/ikev2"\n\t"github.com/sagernet/sing-box/protocol/masque"\n\t"github.com/sagernet/sing-box/protocol/openconnect"\n\t"github.com/sagernet/sing-box/protocol/openvpn"\n\t"github.com/sagernet/sing-box/protocol/trusttunnel"'),
+    ("\tjuicity.RegisterOutbound(registry)",
+     "\tjuicity.RegisterOutbound(registry)\n\ttrusttunnel.RegisterOutbound(registry)\n\tmasque.RegisterOutbound(registry)"),
+    ("\twireguard.RegisterEndpoint(registry)",
+     "\twireguard.RegisterEndpoint(registry)\n\topenvpn.RegisterEndpoint(registry)\n\topenconnect.RegisterEndpoint(registry)\n\tikev2.RegisterEndpoint(registry)"),
+])
+
+# ProxyEntity: one LxBean column, five types
+PE = "app/src/main/java/io/nekohasekai/sagernet/database/ProxyEntity.kt"
+patch(PE, [
+    ("import io.nekohasekai.sagernet.fmt.snell.SnellBean",
+     "import io.nekohasekai.sagernet.fmt.lx.LxBean\nimport io.nekohasekai.sagernet.fmt.lx.toUri\nimport io.nekohasekai.sagernet.fmt.snell.SnellBean"),
+    ('@ColumnInfo(defaultValue = "NULL") var balancerBean: BalancerBean? = null,',
+     '@ColumnInfo(defaultValue = "NULL") var balancerBean: BalancerBean? = null,\n    @ColumnInfo(defaultValue = "NULL") var lxBean: LxBean? = null,'),
+    ("const val TYPE_BALANCER = 25",
+     "const val TYPE_BALANCER = 25\n        const val TYPE_TRUSTTUNNEL = 26\n        const val TYPE_MASQUE = 27\n        const val TYPE_OPENVPN = 28\n        const val TYPE_OPENCONNECT = 29\n        const val TYPE_IKEV2 = 30"),
+    ("TYPE_BALANCER -> balancerBean = KryoConverters.balancerDeserialize(byteArray)",
+     "TYPE_BALANCER -> balancerBean = KryoConverters.balancerDeserialize(byteArray)\n            TYPE_TRUSTTUNNEL, TYPE_MASQUE, TYPE_OPENVPN, TYPE_OPENCONNECT, TYPE_IKEV2 -> lxBean = KryoConverters.lxDeserialize(byteArray)"),
+    ('TYPE_SNELL -> "Snell"',
+     'TYPE_SNELL -> "Snell"\n        TYPE_TRUSTTUNNEL -> "TrustTunnel"\n        TYPE_MASQUE -> "MASQUE"\n        TYPE_OPENVPN -> "OpenVPN"\n        TYPE_OPENCONNECT -> "OpenConnect"\n        TYPE_IKEV2 -> "IKEv2"'),
+    ('TYPE_SNELL -> snellBean\n            else -> error("Undefined type $type")',
+     'TYPE_SNELL -> snellBean\n            TYPE_TRUSTTUNNEL, TYPE_MASQUE, TYPE_OPENVPN, TYPE_OPENCONNECT, TYPE_IKEV2 -> lxBean\n            else -> error("Undefined type $type")'),
+    ("is SnellBean -> toUri()",
+     "is SnellBean -> toUri()\n            is LxBean -> toUri()"),
+    ("balancerBean = null",
+     "balancerBean = null\n        lxBean = null\n        snellBean = null"),
+    ("""            is ConfigBean -> {
+                type = TYPE_CONFIG
+                configBean = bean
+            }""",
+     """            is ConfigBean -> {
+                type = TYPE_CONFIG
+                configBean = bean
+            }
+
+            is LxBean -> {
+                type = when (bean.protocol) {
+                    "masque" -> TYPE_MASQUE
+                    "openvpn" -> TYPE_OPENVPN
+                    "openconnect" -> TYPE_OPENCONNECT
+                    "ikev2" -> TYPE_IKEV2
+                    else -> TYPE_TRUSTTUNNEL
+                }
+                lxBean = bean
+            }"""),
+    ("TYPE_SNELL -> SnellSettingsActivity::class.java",
+     "TYPE_SNELL -> SnellSettingsActivity::class.java\n                TYPE_TRUSTTUNNEL -> TrustTunnelSettingsActivity::class.java\n                TYPE_MASQUE -> MasqueSettingsActivity::class.java\n                TYPE_OPENVPN -> OpenVpnSettingsActivity::class.java\n                TYPE_OPENCONNECT -> OpenConnectSettingsActivity::class.java\n                TYPE_IKEV2 -> Ikev2SettingsActivity::class.java"),
+])
+
+# KryoConverters
+patch("app/src/main/java/io/nekohasekai/sagernet/fmt/KryoConverters.java", [
+    ("import io.nekohasekai.sagernet.fmt.snell.SnellBean;",
+     "import io.nekohasekai.sagernet.fmt.lx.LxBean;\nimport io.nekohasekai.sagernet.fmt.snell.SnellBean;"),
+    ("""    public static SnellBean snellDeserialize(byte[] bytes) {""",
+     """    @TypeConverter
+    public static LxBean lxDeserialize(byte[] bytes) {
+        if (JavaUtil.isEmpty(bytes)) return null;
+        return deserialize(new LxBean(), bytes);
+    }
+
+    @TypeConverter
+    public static SnellBean snellDeserialize(byte[] bytes) {"""),
+])
+
+# Database migration 10 -> 11 (lxBean column)
+patch("app/src/main/java/io/nekohasekai/sagernet/database/SagerDatabase.kt", [
+    ("version = 10,", "version = 11,"),
+    ("AutoMigration(from = 9, to = 10),",
+     "AutoMigration(from = 9, to = 10),\n        AutoMigration(from = 10, to = 11),"),
+])
+
+# TypeMap (universal link)
+patch("app/src/main/java/io/nekohasekai/sagernet/fmt/TypeMap.kt", [
+    ('this["balancer"] = ProxyEntity.TYPE_BALANCER',
+     'this["balancer"] = ProxyEntity.TYPE_BALANCER\n        this["trusttunnel"] = ProxyEntity.TYPE_TRUSTTUNNEL\n        this["masque"] = ProxyEntity.TYPE_MASQUE\n        this["openvpn"] = ProxyEntity.TYPE_OPENVPN\n        this["openconnect"] = ProxyEntity.TYPE_OPENCONNECT\n        this["ikev2"] = ProxyEntity.TYPE_IKEV2'),
+])
+
+# ConfigBuilder: dispatch + endpoint types
+patch("app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt", [
+    ("import io.nekohasekai.sagernet.fmt.snell.SnellBean",
+     "import io.nekohasekai.sagernet.fmt.lx.LxBean\nimport io.nekohasekai.sagernet.fmt.lx.buildSingBoxOutboundLxBean\nimport io.nekohasekai.sagernet.fmt.snell.SnellBean"),
+    ('private val ENDPOINT_TYPES = setOf("wireguard")',
+     'private val ENDPOINT_TYPES = setOf("wireguard", "openvpn-client", "openconnect", "ikev2-client")'),
+    ("is SnellBean -> buildSingBoxOutboundSnellBean(bean)",
+     "is SnellBean -> buildSingBoxOutboundSnellBean(bean)\n                    is LxBean -> buildSingBoxOutboundLxBean(bean)"),
+])
+
+# Link parsing (Formats.kt)
+patch("app/src/main/java/io/nekohasekai/sagernet/ktx/Formats.kt", [
+    ('"awg://", "wireguard://", "sn://"',
+     '"awg://", "wireguard://", "sn://", "tt://", "trusttunnel://", "masque://", "openvpn://", "openconnect://", "ikev2://"'),
+    ("""        } else if (startsWith("awg://") || startsWith("wireguard://")) {""",
+     """        } else if (startsWith("tt://") || startsWith("trusttunnel://") || startsWith("masque://") ||
+            startsWith("openvpn://") || startsWith("openconnect://") || startsWith("ikev2://")
+        ) {
+            Logs.d("Try parse lx link: $this")
+            runCatching {
+                entities.add(io.nekohasekai.sagernet.fmt.lx.parseLxLink(this))
+            }.onFailure {
+                Logs.w(it)
+            }
+        } else if (startsWith("awg://") || startsWith("wireguard://")) {"""),
+])
+
+# Manual-add menu + handling + manifest
+patch("app/src/main/res/menu/add_profile_menu.xml", [
+    ("""                    <item
+                        android:id="@+id/action_new_config"""",
+     """                    <item
+                        android:id="@+id/action_new_trusttunnel"
+                        android:title="@string/action_trusttunnel" />
+                    <item
+                        android:id="@+id/action_new_masque"
+                        android:title="@string/action_masque" />
+                    <item
+                        android:id="@+id/action_new_openvpn"
+                        android:title="@string/action_openvpn" />
+                    <item
+                        android:id="@+id/action_new_openconnect"
+                        android:title="@string/action_openconnect" />
+                    <item
+                        android:id="@+id/action_new_ikev2"
+                        android:title="@string/action_ikev2" />
+                    <item
+                        android:id="@+id/action_new_config""""),
+])
+patch("app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt", [
+    ("import io.nekohasekai.sagernet.ui.profile.SnellSettingsActivity",
+     "import io.nekohasekai.sagernet.ui.profile.Ikev2SettingsActivity\nimport io.nekohasekai.sagernet.ui.profile.MasqueSettingsActivity\nimport io.nekohasekai.sagernet.ui.profile.OpenConnectSettingsActivity\nimport io.nekohasekai.sagernet.ui.profile.OpenVpnSettingsActivity\nimport io.nekohasekai.sagernet.ui.profile.SnellSettingsActivity\nimport io.nekohasekai.sagernet.ui.profile.TrustTunnelSettingsActivity"),
+    ("""            R.id.action_new_snell -> {
+                startActivity(Intent(requireActivity(), SnellSettingsActivity::class.java))
+            }""",
+     """            R.id.action_new_snell -> {
+                startActivity(Intent(requireActivity(), SnellSettingsActivity::class.java))
+            }
+
+            R.id.action_new_trusttunnel -> {
+                startActivity(Intent(requireActivity(), TrustTunnelSettingsActivity::class.java))
+            }
+
+            R.id.action_new_masque -> {
+                startActivity(Intent(requireActivity(), MasqueSettingsActivity::class.java))
+            }
+
+            R.id.action_new_openvpn -> {
+                startActivity(Intent(requireActivity(), OpenVpnSettingsActivity::class.java))
+            }
+
+            R.id.action_new_openconnect -> {
+                startActivity(Intent(requireActivity(), OpenConnectSettingsActivity::class.java))
+            }
+
+            R.id.action_new_ikev2 -> {
+                startActivity(Intent(requireActivity(), Ikev2SettingsActivity::class.java))
+            }"""),
+])
+patch("app/src/main/AndroidManifest.xml", [
+    ("""        <activity
+            android:name="io.nekohasekai.sagernet.ui.profile.ChainSettingsActivity"""",
+     """        <activity
+            android:name="io.nekohasekai.sagernet.ui.profile.TrustTunnelSettingsActivity"
+            android:configChanges="uiMode" />
+        <activity
+            android:name="io.nekohasekai.sagernet.ui.profile.MasqueSettingsActivity"
+            android:configChanges="uiMode" />
+        <activity
+            android:name="io.nekohasekai.sagernet.ui.profile.OpenVpnSettingsActivity"
+            android:configChanges="uiMode" />
+        <activity
+            android:name="io.nekohasekai.sagernet.ui.profile.OpenConnectSettingsActivity"
+            android:configChanges="uiMode" />
+        <activity
+            android:name="io.nekohasekai.sagernet.ui.profile.Ikev2SettingsActivity"
+            android:configChanges="uiMode" />
+        <activity
+            android:name="io.nekohasekai.sagernet.ui.profile.ChainSettingsActivity""""),
+])
+
 PY
+
+# Overlay: new files that upstream does not have (lx protocol entries)
+rsync -a bootstrap/overlay/ ./
 
 echo ">> Writing Neko Max README"
 cat > README.md <<'EOF'
@@ -157,6 +342,7 @@ with the core swapped to [sing-box-lx](https://github.com/Leadaxe/sing-box-lx)
 
 - Upstream base: OwnBox 26.12.12 (`1afa21c`)
 - Core: sing-box-lx `v1.15.0-lx.1-rc.8` (sing-box 1.15 base), XHTTP enabled (`with_xhttp`)
+- Extra protocols: TrustTunnel, MASQUE (WARP), OpenVPN, OpenConnect, IKEv2 entries added on top of OwnBox
 - Telegram channel: https://t.me/Nekoboxmax
 - Package name `com.nekomax.app`, independent from OwnBox (`com.ownbox.app`), so both can be installed side by side.
 

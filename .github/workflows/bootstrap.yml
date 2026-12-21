@@ -1,4 +1,4 @@
-name: Bootstrap LxBox
+name: Bootstrap NekoMax
 on:
   workflow_dispatch:
   push:
@@ -12,7 +12,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: bootstrap-lxbox
+  group: bootstrap-nekomax
   cancel-in-progress: false
 
 jobs:
@@ -20,7 +20,7 @@ jobs:
     name: Import OwnBox + lx core, build APK
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout LxBox
+      - name: Checkout NekoMax
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -36,7 +36,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "Nothing to commit (already imported)."
           else
-            git commit -m "Import OwnBox 26.12.12 with sing-box-lx core (LxBox 26.12.13-preview)"
+            git commit -m "Import OwnBox with sing-box-lx core (NekoMax)"
             git push
           fi
 
@@ -44,13 +44,23 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: "1.26.x"
-          cache: false
+          cache: true
 
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
+
+      - name: Cache Go build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ hashFiles('bootstrap/build.sh', 'bootstrap/import.sh') }}
+          restore-keys: |
+            ${{ runner.os }}-go-
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
@@ -76,7 +86,7 @@ jobs:
         run: |
           PRE_VERSION=$(grep '^PRE_VERSION_NAME=' nb4a.properties | cut -d'=' -f2 | tr -d '\r\n')
           gh release create "v${PRE_VERSION}" dist/*.apk dist/sha256sums.txt \
-            --title "LxBox v${PRE_VERSION}" \
-            --notes "LxBox ${PRE_VERSION}: OwnBox 26.12.12 base with sing-box-lx v1.15.0-lx.1-rc.8 core (XHTTP enabled). Package com.ownbox.app." \
+            --title "NekoMax v${PRE_VERSION}" \
+            --notes "NekoMax ${PRE_VERSION}: OwnBox base with sing-box-lx v1.15.0-lx.1-rc.8 core (XHTTP enabled). Package com.nekomax.app." \
             --prerelease || \
           gh release upload "v${PRE_VERSION}" dist/*.apk dist/sha256sums.txt --clobber

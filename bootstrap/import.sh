@@ -256,7 +256,8 @@ patch("app/src/main/java/io/nekohasekai/sagernet/ktx/Formats.kt", [
 # Manual-add menu + handling + manifest
 patch("app/src/main/res/menu/add_profile_menu.xml", [
     ("""                    <item
-                        android:id="@+id/action_new_config"""",
+                        android:id="@+id/action_new_config"
+                        android:title="@string/custom_config" />""",
      """                    <item
                         android:id="@+id/action_new_trusttunnel"
                         android:title="@string/action_trusttunnel" />
@@ -273,7 +274,8 @@ patch("app/src/main/res/menu/add_profile_menu.xml", [
                         android:id="@+id/action_new_ikev2"
                         android:title="@string/action_ikev2" />
                     <item
-                        android:id="@+id/action_new_config""""),
+                        android:id="@+id/action_new_config"
+                        android:title="@string/custom_config" />"""),
 ])
 patch("app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt", [
     ("import io.nekohasekai.sagernet.ui.profile.SnellSettingsActivity",
@@ -307,7 +309,8 @@ patch("app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt", [
 ])
 patch("app/src/main/AndroidManifest.xml", [
     ("""        <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.ChainSettingsActivity"""",
+            android:name="io.nekohasekai.sagernet.ui.profile.ChainSettingsActivity"
+            android:configChanges="uiMode" />""",
      """        <activity
             android:name="io.nekohasekai.sagernet.ui.profile.TrustTunnelSettingsActivity"
             android:configChanges="uiMode" />
@@ -324,7 +327,8 @@ patch("app/src/main/AndroidManifest.xml", [
             android:name="io.nekohasekai.sagernet.ui.profile.Ikev2SettingsActivity"
             android:configChanges="uiMode" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.ChainSettingsActivity""""),
+            android:name="io.nekohasekai.sagernet.ui.profile.ChainSettingsActivity"
+            android:configChanges="uiMode" />"""),
 ])
 
 PY

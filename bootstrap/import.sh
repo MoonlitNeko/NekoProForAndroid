@@ -202,7 +202,8 @@ patch(PE, [
 patch("app/src/main/java/io/nekohasekai/sagernet/fmt/KryoConverters.java", [
     ("import io.nekohasekai.sagernet.fmt.snell.SnellBean;",
      "import io.nekohasekai.sagernet.fmt.lx.LxBean;\nimport io.nekohasekai.sagernet.fmt.snell.SnellBean;"),
-    ("""    public static SnellBean snellDeserialize(byte[] bytes) {""",
+    ("""    @TypeConverter
+    public static SnellBean snellDeserialize(byte[] bytes) {""",
      """    @TypeConverter
     public static LxBean lxDeserialize(byte[] bytes) {
         if (JavaUtil.isEmpty(bytes)) return null;

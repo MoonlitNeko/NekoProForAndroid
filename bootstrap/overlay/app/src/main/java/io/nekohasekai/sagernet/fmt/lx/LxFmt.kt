@@ -110,7 +110,7 @@ fun LxBean.toUri(): String {
     add("private_key", privateKey)
     add("public_key", publicKey)
     add("address", localAddress)
-    if (mtu > 0) params.add("mtu=$mtu")
+    if ((mtu ?: 0) > 0) params.add("mtu=$mtu")
     if (protocol == "openconnect") add("flavor", flavor)
     add("auth_group", authGroup)
     add("psk", preSharedKey)
@@ -166,7 +166,7 @@ fun buildSingBoxOutboundLxBean(bean: LxBean): SingBoxOptions.SingBoxOption {
             val addresses = bean.localAddress.split(',').map { it.trim() }.filter { it.isNotEmpty() }
             addresses.firstOrNull { !it.contains(':') }?.let { map["ip"] = it }
             addresses.firstOrNull { it.contains(':') }?.let { map["ipv6"] = it }
-            if (bean.mtu > 0) map["mtu"] = bean.mtu
+            if ((bean.mtu ?: 0) > 0) map["mtu"] = bean.mtu
             if (bean.sni.isNotBlank() || bean.insecure) map["tls"] = bean.tlsMap()
         }
         "openvpn" -> {
@@ -177,7 +177,7 @@ fun buildSingBoxOutboundLxBean(bean: LxBean): SingBoxOptions.SingBoxOption {
             if (bean.network.isNotBlank()) map["network"] = bean.network
             if (bean.username.isNotBlank()) map["username"] = bean.username
             if (bean.password.isNotBlank()) map["password"] = bean.password
-            if (bean.mtu > 0) map["mtu"] = bean.mtu
+            if ((bean.mtu ?: 0) > 0) map["mtu"] = bean.mtu
             val tls = LinkedHashMap<String, Any?>()
             if (bean.certificate.isNotBlank()) tls["certificate"] = pemLines(bean.certificate)
             if (bean.clientCertificate.isNotBlank()) tls["client_certificate"] = pemLines(bean.clientCertificate)
@@ -202,7 +202,7 @@ fun buildSingBoxOutboundLxBean(bean: LxBean): SingBoxOptions.SingBoxOption {
             if (bean.password.isNotBlank()) map["password"] = bean.password
             if (bean.authGroup.isNotBlank()) map["auth_group"] = bean.authGroup
             if (bean.cookie.isNotBlank()) map["cookie"] = bean.cookie
-            if (bean.mtu > 0) map["mtu"] = bean.mtu
+            if ((bean.mtu ?: 0) > 0) map["mtu"] = bean.mtu
             if (bean.sni.isNotBlank() || bean.insecure || bean.certificate.isNotBlank()) {
                 val tls = LinkedHashMap<String, Any?>()
                 if (bean.insecure) tls["insecure"] = true
@@ -226,7 +226,7 @@ fun buildSingBoxOutboundLxBean(bean: LxBean): SingBoxOptions.SingBoxOption {
             if (bean.clientKey.isNotBlank()) map["client_key"] = pemLines(bean.clientKey)
             if (bean.localId.isNotBlank()) map["local_id"] = bean.localId
             if (bean.remoteId.isNotBlank()) map["remote_id"] = bean.remoteId
-            if (bean.mtu > 0) map["mtu"] = bean.mtu
+            if ((bean.mtu ?: 0) > 0) map["mtu"] = bean.mtu
         }
         else -> throw IllegalStateException("Unknown lx protocol ${bean.protocol}")
     }

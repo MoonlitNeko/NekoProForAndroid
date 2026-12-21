@@ -43,11 +43,9 @@ public class LxBean extends AbstractBean {
     public void initializeDefaultValues() {
         if (protocol == null || protocol.isEmpty()) protocol = "trusttunnel";
         if (serverPort == null) {
-            serverPort = switch (protocol) {
-                case "openvpn" -> 1194;
-                case "ikev2" -> 500;
-                default -> 443;
-            };
+            if ("openvpn".equals(protocol)) serverPort = 1194;
+            else if ("ikev2".equals(protocol)) serverPort = 500;
+            else serverPort = 443;
         }
         if (username == null) username = "";
         if (password == null) password = "";

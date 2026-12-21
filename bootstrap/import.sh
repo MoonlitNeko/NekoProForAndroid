@@ -38,9 +38,9 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=26.12.19"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=26.12.19-preview"),
-    ("VERSION_CODE=632", "VERSION_CODE=639"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.0"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.0"),
+    ("VERSION_CODE=632", "VERSION_CODE=640"),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.8"),
 ])
 
@@ -418,6 +418,7 @@ with the core swapped to [sing-box-lx](https://github.com/Leadaxe/sing-box-lx)
 - Upstream base: OwnBox 26.12.12 (`1afa21c`)
 - Core: sing-box-lx `v1.15.0-lx.1-rc.8` (sing-box 1.15 base), XHTTP enabled (`with_xhttp`)\n- Extra protocols: TrustTunnel, MASQUE (WARP), OpenVPN, OpenConnect, IKEv2 entries added on top of OwnBox
 - Telegram channel: https://t.me/Nekoboxmax
+- Versioning: Neko Max uses its own V1.x scheme (V1.0, V1.1, V1.2, ...), independent of OwnBox version numbers. versionCode starts at 640 and increments each release.
 - Package name `com.nekomax.app`, independent from OwnBox (`com.ownbox.app`), so both can be installed side by side.
 
 ## License

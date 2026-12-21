@@ -234,8 +234,8 @@ func sanitizeOutbounds(outbounds []option.Outbound) {
 					naiveOpt.TLS.ClientCertificatePath = ""
 					naiveOpt.TLS.ClientKey = nil
 					naiveOpt.TLS.ClientKeyPath = ""
-					naiveOpt.TLS.Fragment = false
-					naiveOpt.TLS.RecordFragment = false
+					naiveOpt.TLS.Fragment = ""
+					naiveOpt.TLS.RecordFragmentSetLx = false
 					naiveOpt.TLS.KernelTx = false
 					naiveOpt.TLS.KernelRx = false
 					naiveOpt.TLS.UTLS = nil

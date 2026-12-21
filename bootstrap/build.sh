@@ -1,5 +1,5 @@
 #!/bin/bash
-# LxBox CI build: libcore (sing-box-lx) + preview APK + signing.
+# Neko Max CI build: libcore (sing-box-lx) + preview APK + signing.
 # Signing: uses KEYSTORE_BASE64/KEYSTORE_PASS/ALIAS_NAME/ALIAS_PASS secrets
 # when present; otherwise generates an ephemeral CI keystore (signature
 # differs between builds until secrets are configured).
@@ -20,13 +20,13 @@ if [ -n "${KEYSTORE_BASE64:-}" ]; then
 fi
 if [ ! -f "release.keystore" ] || [ -z "${KEYSTORE_PASS:-}" ]; then
   echo "::warning::No signing secrets; generating ephemeral CI keystore."
-  KEYSTORE_PASS="lxbox-ci-temp"
-  ALIAS_NAME="lxbox"
-  ALIAS_PASS="lxbox-ci-temp"
+  KEYSTORE_PASS="nekomax-ci-temp"
+  ALIAS_NAME="nekomax"
+  ALIAS_PASS="nekomax-ci-temp"
   keytool -genkeypair -v -keystore release.keystore -alias "$ALIAS_NAME" \
     -keyalg RSA -keysize 2048 -validity 3650 \
     -storepass "$KEYSTORE_PASS" -keypass "$ALIAS_PASS" \
-    -dname "CN=LxBox CI, O=LxBox, C=CN"
+    -dname "CN=Neko Max CI, O=Neko Max, C=CN"
 fi
 echo "KEYSTORE_PASS=$KEYSTORE_PASS" >> local.properties
 echo "ALIAS_NAME=${ALIAS_NAME:-ownbox}" >> local.properties
@@ -52,7 +52,13 @@ for apk in "$APK_DIR"/*-unsigned.apk; do
 done
 for apk in "$APK_DIR"/*.apk; do
   case "$apk" in *-unsigned.apk) continue;; esac
-  cp "$apk" dist/
+  base="$(basename "$apk")"
+  cp "$apk" "dist/${base/OwnBox/NekoMax}"
+done
+echo ">> Verifying APK signatures"
+for apk in dist/*.apk; do
+  echo "-- $apk"
+  "$APKSIGNER" verify --verbose --print-certs "$apk"
 done
 rm -f release.keystore
 

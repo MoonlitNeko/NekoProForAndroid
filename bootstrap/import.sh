@@ -1,5 +1,5 @@
 #!/bin/bash
-# LxBox bootstrap import: OwnBox upstream + sing-box-lx core patches.
+# Neko Max bootstrap import: OwnBox upstream + sing-box-lx core patches.
 # Run from the LxBox repo root. Excludes .github (workflow files cannot be
 # pushed with GITHUB_TOKEN) and bootstrap/ (this tooling) from the import.
 set -euo pipefail
@@ -20,7 +20,7 @@ rsync -a --delete \
   --exclude 'bootstrap' \
   "$TMP/upstream/" ./
 
-echo ">> Applying LxBox patches"
+echo ">> Applying Neko Max patches"
 python3 - <<'PY'
 import re, pathlib
 
@@ -85,6 +85,14 @@ patch("libcore/protocol/loadbalance/outbound.go", [
 patch("libcore/box.go", [
     ("naiveOpt.TLS.Fragment = false", 'naiveOpt.TLS.Fragment = ""'),
     ("naiveOpt.TLS.RecordFragment = false", "naiveOpt.TLS.RecordFragmentSetLx = false"),
+])
+
+# APK output filename prefix
+patch("buildSrc/src/main/kotlin/Helpers.kt", [
+    ('"OwnBox-" + requireMetadata().getProperty("PRE_VERSION_NAME")',
+     '"NekoMax-" + requireMetadata().getProperty("PRE_VERSION_NAME")'),
+    ('outputFileName.replace(project.name, "OwnBox-$versionName")',
+     'outputFileName.replace(project.name, "NekoMax-$versionName")'),
 ])
 
 # App display name

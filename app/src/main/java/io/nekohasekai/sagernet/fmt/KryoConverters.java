@@ -175,7 +175,6 @@ public class KryoConverters {
     }
 
     @TypeConverter
-    @TypeConverter
     public static LxBean lxDeserialize(byte[] bytes) {
         if (JavaUtil.isEmpty(bytes)) return null;
         return deserialize(new LxBean(), bytes);

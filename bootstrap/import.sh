@@ -38,9 +38,9 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=26.12.16"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=26.12.16-preview"),
-    ("VERSION_CODE=632", "VERSION_CODE=636"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=26.12.17"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=26.12.17-preview"),
+    ("VERSION_CODE=632", "VERSION_CODE=637"),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.8"),
 ])
 

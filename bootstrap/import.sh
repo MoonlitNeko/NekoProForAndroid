@@ -330,6 +330,76 @@ patch("app/src/main/AndroidManifest.xml", [
             android:name="io.nekohasekai.sagernet.ui.profile.ChainSettingsActivity"
             android:configChanges="uiMode" />"""),
 ])
+# Long-press node card: enter reorder mode and start dragging (replaces long-press menu;
+# edit/share buttons still open the menu). Fall back to menu when reorder unavailable.
+patch("app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt", [
+    ("""                    val proxyEntity = entity
+                    if (!select) {
+                        showNodeCascadingMenu(it, proxyEntity)
+                        true
+                    } else {
+                        false
+                    }""",
+     """                    val proxyEntity = entity
+                    if (!select) {
+                        pf?.enterReorderMode()
+                        if (pf?.isReorderMode == true) {
+                            it.post { itemTouchHelper.startDrag(this) }
+                        } else {
+                            showNodeCascadingMenu(it, proxyEntity)
+                        }
+                        true
+                    } else {
+                        false
+                    }"""),
+])
+
+# VLESS encryption (enc): config generation + libcore wiring
+patch("app/src/main/java/moe/matsuri/nb4a/SingBoxOptions.java", [
+    ("public Boolean reality_support_x25519mlkem768;",
+     "public String encryption;\n        public Boolean reality_support_x25519mlkem768;"),
+])
+patch("app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/V2RayFmt.kt", [
+    ("reality_support_x25519mlkem768 = bean.realitySupportX25519MLKEM768",
+     "reality_support_x25519mlkem768 = bean.realitySupportX25519MLKEM768\n            if (bean.vlessEncryption.isNotBlank() && bean.vlessEncryption != \"none\") {\n                encryption = bean.vlessEncryption.trim()\n            }"),
+])
+patch("libcore/protocol/vless/outbound.go", [
+    ('"github.com/sagernet/sing-box/option"',
+     '"github.com/sagernet/sing-box/option"\n\t"github.com/sagernet/sing-box/protocol/vless/encryption"'),
+    ("RealitySupportX25519MLKEM768 *bool                            `json:\"reality_support_x25519mlkem768,omitempty\"`",
+     "RealitySupportX25519MLKEM768 *bool                            `json:\"reality_support_x25519mlkem768,omitempty\"`\n\tEncryption                   string                           `json:\"encryption,omitempty\"`"),
+    ("\tpacketAddr           bool",
+     "\tpacketAddr           bool\n\tencryption           *encryption.ClientInstance"),
+    ("outbound.client, err = vless.NewClient(options.UUID, options.Flow, logger)",
+     "if options.Encryption != \"\" && options.Encryption != \"none\" {\n\t\toutbound.encryption, err = newEncryptionInstance(options.Encryption)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t}\n\toutbound.client, err = vless.NewClient(options.UUID, options.Flow, logger)"),
+    ("""	if err != nil {
+		return nil, err
+	}
+	switch N.NetworkName(network) {""",
+     """	if err != nil {
+		return nil, err
+	}
+	conn, err = h.wrapEncryption(ctx, conn)
+	if err != nil {
+		return nil, err
+	}
+	switch N.NetworkName(network) {"""),
+    ("""	if err != nil {
+		common.Close(conn)
+		return nil, err
+	}
+	if h.xudp {""",
+     """	if err != nil {
+		common.Close(conn)
+		return nil, err
+	}
+	conn, err = h.wrapEncryption(ctx, conn)
+	if err != nil {
+		return nil, err
+	}
+	if h.xudp {"""),
+])
+
 
 PY
 
@@ -345,8 +415,7 @@ with the core swapped to [sing-box-lx](https://github.com/Leadaxe/sing-box-lx)
 (a thin sing-box fork adding XHTTP transport, AmneziaWG 3.x, MASQUE and more).
 
 - Upstream base: OwnBox 26.12.12 (`1afa21c`)
-- Core: sing-box-lx `v1.15.0-lx.1-rc.8` (sing-box 1.15 base), XHTTP enabled (`with_xhttp`)
-- Extra protocols: TrustTunnel, MASQUE (WARP), OpenVPN, OpenConnect, IKEv2 entries added on top of OwnBox
+- Core: sing-box-lx `v1.15.0-lx.1-rc.8` (sing-box 1.15 base), XHTTP enabled (`with_xhttp`)\n- Extra protocols: TrustTunnel, MASQUE (WARP), OpenVPN, OpenConnect, IKEv2 entries added on top of OwnBox
 - Telegram channel: https://t.me/Nekoboxmax
 - Package name `com.nekomax.app`, independent from OwnBox (`com.ownbox.app`), so both can be installed side by side.
 

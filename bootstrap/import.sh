@@ -75,24 +75,30 @@ patch("libcore/go.mod", [
      "replace github.com/sagernet/sing-quic => ../../sing-box/submodules/sing-quic"),
 ])
 
+# lx changed URLTestOutboundOptions.Tolerance to *option.URLTestTolerance
+patch("libcore/protocol/loadbalance/outbound.go", [
+    ("tolerance:                    options.Tolerance,",
+     "tolerance:                    options.Tolerance.Milliseconds(),"),
+])
+
 # App display name
 count = 0
 for f in pathlib.Path("app/src/main/res").glob("values*/strings.xml"):
     s = f.read_text()
-    ns = re.sub(r'(<string name="app_name"[^>]*>)OwnBox(</string>)', r'\1LxBox\2', s)
+    ns = re.sub(r'(<string name="app_name"[^>]*>)OwnBox(</string>)', r'\1Neko Max\2', s)
     if ns != s:
         f.write_text(ns)
         count += 1
-        print(f"app_name -> LxBox in {f}")
+        print(f"app_name -> Neko Max in {f}")
 if count == 0:
     raise SystemExit("app_name OwnBox not found in strings.xml")
 PY
 
-echo ">> Writing LxBox README"
+echo ">> Writing Neko Max README"
 cat > README.md <<'EOF'
-# LxBox
+# Neko Max for Android
 
-LxBox is an Android proxy client based on [OwnBox](https://github.com/Own716/OwnBoxForAndroid),
+Neko Max is an Android proxy client based on [OwnBox](https://github.com/Own716/OwnBoxForAndroid),
 with the core swapped to [sing-box-lx](https://github.com/Leadaxe/sing-box-lx)
 (a thin sing-box fork adding XHTTP transport, AmneziaWG 3.x, MASQUE and more).
 
@@ -103,7 +109,7 @@ with the core swapped to [sing-box-lx](https://github.com/Leadaxe/sing-box-lx)
 ## License
 
 GPL-3.0, same as OwnBox. All upstream copyright notices are retained.
-LxBox is not affiliated with the OwnBox or sing-box-lx authors.
+Neko Max is not affiliated with the OwnBox or sing-box-lx authors.
 EOF
 
 echo ">> Import + patches done"

@@ -24,6 +24,11 @@ import (
 	protocolDns "github.com/sagernet/sing-box/protocol/dns"
 	"github.com/sagernet/sing-box/protocol/group"
 	"github.com/sagernet/sing-box/protocol/http"
+	"github.com/sagernet/sing-box/protocol/ikev2"
+	"github.com/sagernet/sing-box/protocol/masque"
+	"github.com/sagernet/sing-box/protocol/openconnect"
+	"github.com/sagernet/sing-box/protocol/openvpn"
+	"github.com/sagernet/sing-box/protocol/trusttunnel"
 	"github.com/sagernet/sing-box/protocol/hysteria"
 	"github.com/sagernet/sing-box/protocol/hysteria2"
 	"github.com/sagernet/sing-box/protocol/mixed"
@@ -109,6 +114,8 @@ func nekoboxAndroidOutboundRegistry() *outbound.Registry {
 	tuic.RegisterOutbound(registry)
 	hysteria2.RegisterOutbound(registry)
 	juicity.RegisterOutbound(registry)
+	trusttunnel.RegisterOutbound(registry)
+	masque.RegisterOutbound(registry)
 	mieru.RegisterOutbound(registry)
 
 	// 官方 sing-box 1.11 起废弃、1.13.0 移除 wireguard outbound（仅保留 endpoint，
@@ -125,6 +132,9 @@ func nekoboxAndroidEndpointRegistry() *endpoint.Registry {
 	registry := endpoint.NewRegistry()
 
 	wireguard.RegisterEndpoint(registry)
+	openvpn.RegisterEndpoint(registry)
+	openconnect.RegisterEndpoint(registry)
+	ikev2.RegisterEndpoint(registry)
 
 	return registry
 }

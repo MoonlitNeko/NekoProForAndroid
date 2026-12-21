@@ -6,6 +6,7 @@ with the core swapped to [sing-box-lx](https://github.com/Leadaxe/sing-box-lx)
 
 - Upstream base: OwnBox 26.12.12 (`1afa21c`)
 - Core: sing-box-lx `v1.15.0-lx.1-rc.8` (sing-box 1.15 base), XHTTP enabled (`with_xhttp`)
+- Extra protocols: TrustTunnel, MASQUE (WARP), OpenVPN, OpenConnect, IKEv2 entries added on top of OwnBox
 - Telegram channel: https://t.me/Nekoboxmax
 - Package name `com.nekomax.app`, independent from OwnBox (`com.ownbox.app`), so both can be installed side by side.
 

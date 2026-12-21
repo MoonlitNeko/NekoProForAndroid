@@ -140,7 +140,12 @@ import io.nekohasekai.sagernet.ui.profile.NaiveSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.SSHSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.ShadowsocksSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.ShadowsocksRSettingsActivity
+import io.nekohasekai.sagernet.ui.profile.Ikev2SettingsActivity
+import io.nekohasekai.sagernet.ui.profile.MasqueSettingsActivity
+import io.nekohasekai.sagernet.ui.profile.OpenConnectSettingsActivity
+import io.nekohasekai.sagernet.ui.profile.OpenVpnSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.SnellSettingsActivity
+import io.nekohasekai.sagernet.ui.profile.TrustTunnelSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.SocksSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.TrojanGoSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.TrojanSettingsActivity
@@ -3516,6 +3521,26 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             R.id.action_new_snell -> {
                 startActivity(Intent(requireActivity(), SnellSettingsActivity::class.java))
+            }
+
+            R.id.action_new_trusttunnel -> {
+                startActivity(Intent(requireActivity(), TrustTunnelSettingsActivity::class.java))
+            }
+
+            R.id.action_new_masque -> {
+                startActivity(Intent(requireActivity(), MasqueSettingsActivity::class.java))
+            }
+
+            R.id.action_new_openvpn -> {
+                startActivity(Intent(requireActivity(), OpenVpnSettingsActivity::class.java))
+            }
+
+            R.id.action_new_openconnect -> {
+                startActivity(Intent(requireActivity(), OpenConnectSettingsActivity::class.java))
+            }
+
+            R.id.action_new_ikev2 -> {
+                startActivity(Intent(requireActivity(), Ikev2SettingsActivity::class.java))
             }
 
             R.id.action_new_wg -> {

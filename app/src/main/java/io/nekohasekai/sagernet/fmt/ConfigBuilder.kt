@@ -31,6 +31,8 @@ import io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean
 import io.nekohasekai.sagernet.fmt.v2ray.buildSingBoxOutboundStandardV2RayBean
 import io.nekohasekai.sagernet.fmt.shadowsocksr.ShadowsocksRBean
 import io.nekohasekai.sagernet.fmt.shadowsocksr.buildSingBoxOutboundShadowsocksRBean
+import io.nekohasekai.sagernet.fmt.lx.LxBean
+import io.nekohasekai.sagernet.fmt.lx.buildSingBoxOutboundLxBean
 import io.nekohasekai.sagernet.fmt.snell.SnellBean
 import io.nekohasekai.sagernet.fmt.snell.buildSingBoxOutboundSnellBean
 import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
@@ -184,7 +186,7 @@ const val LOCALHOST = "127.0.0.1"
 // Only types backed by the target sing-box endpoint registry belong here. Keeping this
 // whitelist explicit prevents a user-supplied legacy/custom outbound from being silently
 // reinterpreted as an endpoint.
-private val ENDPOINT_TYPES = setOf("wireguard")
+private val ENDPOINT_TYPES = setOf("wireguard", "openvpn-client", "openconnect", "ikev2-client")
 
 private fun SingBoxOption.isGeneratedEndpoint(): Boolean {
     return this is Endpoint && type in ENDPOINT_TYPES
@@ -874,6 +876,7 @@ internal class ChainGraphContext(
                     is SSHBean -> buildSingBoxOutboundSSHBean(bean)
                     is AnyTLSBean -> buildSingBoxOutboundAnyTLSBean(bean)
                     is SnellBean -> buildSingBoxOutboundSnellBean(bean)
+                    is LxBean -> buildSingBoxOutboundLxBean(bean)
                     else -> throw IllegalStateException("can't reach")
                 }
 

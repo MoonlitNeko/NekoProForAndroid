@@ -85,6 +85,21 @@
                         android:id="@+id/action_new_wg"
                         android:title="@string/action_wireguard" />
                     <item
+                        android:id="@+id/action_new_trusttunnel"
+                        android:title="@string/action_trusttunnel" />
+                    <item
+                        android:id="@+id/action_new_masque"
+                        android:title="@string/action_masque" />
+                    <item
+                        android:id="@+id/action_new_openvpn"
+                        android:title="@string/action_openvpn" />
+                    <item
+                        android:id="@+id/action_new_openconnect"
+                        android:title="@string/action_openconnect" />
+                    <item
+                        android:id="@+id/action_new_ikev2"
+                        android:title="@string/action_ikev2" />
+                    <item
                         android:id="@+id/action_new_config"
                         android:title="@string/custom_config" />
                     <item

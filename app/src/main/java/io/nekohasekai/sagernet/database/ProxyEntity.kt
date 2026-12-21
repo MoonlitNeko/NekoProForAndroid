@@ -22,6 +22,8 @@ import io.nekohasekai.sagernet.fmt.shadowsocks.*
 import io.nekohasekai.sagernet.fmt.shadowsocksr.ShadowsocksRBean
 import io.nekohasekai.sagernet.fmt.shadowsocksr.toUri
 import moe.matsuri.nb4a.proxy.shadowtls.ShadowTLSBean
+import io.nekohasekai.sagernet.fmt.lx.LxBean
+import io.nekohasekai.sagernet.fmt.lx.toUri
 import io.nekohasekai.sagernet.fmt.snell.SnellBean
 import io.nekohasekai.sagernet.fmt.snell.toUri
 import io.nekohasekai.sagernet.fmt.socks.SOCKSBean
@@ -88,6 +90,7 @@ data class ProxyEntity(
     var configBean: ConfigBean? = null,
     @ColumnInfo(defaultValue = "NULL") var snellBean: SnellBean? = null,
     @ColumnInfo(defaultValue = "NULL") var balancerBean: BalancerBean? = null,
+    @ColumnInfo(defaultValue = "NULL") var lxBean: LxBean? = null,
 ) : Serializable() {
 
     companion object {
@@ -111,6 +114,11 @@ data class ProxyEntity(
         const val TYPE_JUICITY = 23
         const val TYPE_SNELL = 24
         const val TYPE_BALANCER = 25
+        const val TYPE_TRUSTTUNNEL = 26
+        const val TYPE_MASQUE = 27
+        const val TYPE_OPENVPN = 28
+        const val TYPE_OPENCONNECT = 29
+        const val TYPE_IKEV2 = 30
 
         const val TYPE_CONFIG = 998
         const val TYPE_NEKO = 999
@@ -211,6 +219,7 @@ data class ProxyEntity(
             TYPE_CONFIG -> configBean = KryoConverters.configDeserialize(byteArray)
             TYPE_SNELL -> snellBean = KryoConverters.snellDeserialize(byteArray)
             TYPE_BALANCER -> balancerBean = KryoConverters.balancerDeserialize(byteArray)
+            TYPE_TRUSTTUNNEL, TYPE_MASQUE, TYPE_OPENVPN, TYPE_OPENCONNECT, TYPE_IKEV2 -> lxBean = KryoConverters.lxDeserialize(byteArray)
         }
     }
 
@@ -246,6 +255,11 @@ data class ProxyEntity(
         TYPE_NEKO -> nekoBean!!.displayType()
         TYPE_CONFIG -> configBean!!.displayType()
         TYPE_SNELL -> "Snell"
+        TYPE_TRUSTTUNNEL -> "TrustTunnel"
+        TYPE_MASQUE -> "MASQUE"
+        TYPE_OPENVPN -> "OpenVPN"
+        TYPE_OPENCONNECT -> "OpenConnect"
+        TYPE_IKEV2 -> "IKEv2"
         else -> "Undefined type $type"
     }
 
@@ -275,6 +289,7 @@ data class ProxyEntity(
             TYPE_NEKO -> nekoBean
             TYPE_CONFIG -> configBean
             TYPE_SNELL -> snellBean
+            TYPE_TRUSTTUNNEL, TYPE_MASQUE, TYPE_OPENVPN, TYPE_OPENCONNECT, TYPE_IKEV2 -> lxBean
             else -> error("Undefined type $type")
         } ?: error("Null ${displayType()} profile")
     }
@@ -313,6 +328,7 @@ data class ProxyEntity(
             is JuicityBean -> toUri()
             is AnyTLSBean -> toUri()
             is SnellBean -> toUri()
+            is LxBean -> toUri()
             is WireGuardBean -> toUri()
             is NekoBean -> ""
             else -> toUniversalLink()
@@ -470,6 +486,8 @@ data class ProxyEntity(
         configBean = null
         nekoBean = null
         balancerBean = null
+        lxBean = null
+        snellBean = null
 
         when (bean) {
             is SOCKSBean -> {
@@ -577,6 +595,17 @@ data class ProxyEntity(
                 configBean = bean
             }
 
+            is LxBean -> {
+                type = when (bean.protocol) {
+                    "masque" -> TYPE_MASQUE
+                    "openvpn" -> TYPE_OPENVPN
+                    "openconnect" -> TYPE_OPENCONNECT
+                    "ikev2" -> TYPE_IKEV2
+                    else -> TYPE_TRUSTTUNNEL
+                }
+                lxBean = bean
+            }
+
             else -> error("Undefined type $type")
         }
         return this
@@ -605,6 +634,11 @@ data class ProxyEntity(
                 TYPE_BALANCER -> BalancerSettingsActivity::class.java
                 TYPE_CONFIG -> ConfigSettingActivity::class.java
                 TYPE_SNELL -> SnellSettingsActivity::class.java
+                TYPE_TRUSTTUNNEL -> TrustTunnelSettingsActivity::class.java
+                TYPE_MASQUE -> MasqueSettingsActivity::class.java
+                TYPE_OPENVPN -> OpenVpnSettingsActivity::class.java
+                TYPE_OPENCONNECT -> OpenConnectSettingsActivity::class.java
+                TYPE_IKEV2 -> Ikev2SettingsActivity::class.java
                 else -> throw IllegalArgumentException()
             }
         ).apply {

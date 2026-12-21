@@ -25,6 +25,11 @@ object TypeMap : HashMap<String, Int>() {
         this["config"] = ProxyEntity.TYPE_CONFIG
         this["chain"] = ProxyEntity.TYPE_CHAIN
         this["balancer"] = ProxyEntity.TYPE_BALANCER
+        this["trusttunnel"] = ProxyEntity.TYPE_TRUSTTUNNEL
+        this["masque"] = ProxyEntity.TYPE_MASQUE
+        this["openvpn"] = ProxyEntity.TYPE_OPENVPN
+        this["openconnect"] = ProxyEntity.TYPE_OPENCONNECT
+        this["ikev2"] = ProxyEntity.TYPE_IKEV2
     }
 
     val reversed = HashMap<Int, String>()

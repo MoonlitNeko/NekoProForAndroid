@@ -112,7 +112,7 @@ suspend fun parseProxies(text: String): List<AbstractBean> {
     val rawLines = text.split('\n').map { it.trim() }.filter { it.isNotBlank() }
     val isSingleLink = rawLines.size == 1
 
-    val schemes = listOf("ss://", "ssr://", "vmess://", "vless://", "xhttp://", "splithttp://", "trojan://", "trojan-go://", "socks://", "socks5://", "hysteria://", "hysteria2://", "hy2://", "tuic://", "juicity://", "mierus://", "snell://", "anytls://", "awg://", "wireguard://", "sn://")
+    val schemes = listOf("ss://", "ssr://", "vmess://", "vless://", "xhttp://", "splithttp://", "trojan://", "trojan-go://", "socks://", "socks5://", "hysteria://", "hysteria2://", "hy2://", "tuic://", "juicity://", "mierus://", "snell://", "anytls://", "awg://", "wireguard://", "sn://", "tt://", "trusttunnel://", "masque://", "openvpn://", "openconnect://", "ikev2://")
     fun splitLinks(line: String): List<String> {
         val indices = mutableListOf<Int>()
         for (s in schemes) {
@@ -302,6 +302,15 @@ suspend fun parseProxies(text: String): List<AbstractBean> {
             Logs.d("Try parse anytls link: $this")
             runCatching {
                 entities.add(parseAnytls(this))
+            }.onFailure {
+                Logs.w(it)
+            }
+        } else if (startsWith("tt://") || startsWith("trusttunnel://") || startsWith("masque://") ||
+            startsWith("openvpn://") || startsWith("openconnect://") || startsWith("ikev2://")
+        ) {
+            Logs.d("Try parse lx link: $this")
+            runCatching {
+                entities.add(io.nekohasekai.sagernet.fmt.lx.parseLxLink(this))
             }.onFailure {
                 Logs.w(it)
             }

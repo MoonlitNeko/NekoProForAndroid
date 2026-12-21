@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <EditTextPreference
+        app:key="name"
+        app:title="@string/profile_name"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        app:key="serverAddress"
+        app:title="@string/server_address"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        app:key="serverPort"
+        app:title="@string/server_port"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        app:key="flavor"
+        app:title="Flavor (anyconnect/gp/fortinet/f5/pulse/nc)"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        app:key="username"
+        app:title="Username"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        app:dialogLayout="@layout/layout_password_dialog"
+        app:key="password"
+        app:title="Password" />
+
+    <EditTextPreference
+        app:key="authGroup"
+        app:title="Auth group"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        app:dialogLayout="@layout/layout_password_dialog"
+        app:key="cookie"
+        app:title="Cookie" />
+
+    <EditTextPreference
+        app:key="certificate"
+        app:title="CA certificate (PEM)"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        app:key="clientCertificate"
+        app:title="Client certificate (PEM)"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        app:dialogLayout="@layout/layout_password_dialog"
+        app:key="clientKey"
+        app:title="Client key (PEM)" />
+
+    <EditTextPreference
+        app:key="sni"
+        app:title="Server name"
+        app:useSimpleSummaryProvider="true" />
+
+    <SwitchPreferenceCompat
+        app:defaultValue="false"
+        app:key="insecure"
+        app:title="Allow insecure" />
+
+    <EditTextPreference
+        app:key="mtu"
+        app:title="MTU"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        app:key="extraJson"
+        app:title="Extra JSON (advanced)"
+        app:useSimpleSummaryProvider="true" />
+
+</PreferenceScreen>

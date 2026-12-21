@@ -14,6 +14,7 @@ import (
 	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing-box/protocol/vless/encryption"
 	"github.com/sagernet/sing-box/transport/v2ray"
 	"github.com/sagernet/sing-vmess/packetaddr"
 	"github.com/sagernet/sing-vmess/vless"
@@ -75,6 +76,7 @@ type VLESSOutboundOptions struct {
 	Transport                    *V2RayTransportOptions           `json:"transport,omitempty"`
 	PacketEncoding               *string                          `json:"packet_encoding,omitempty"`
 	RealitySupportX25519MLKEM768 *bool                            `json:"reality_support_x25519mlkem768,omitempty"`
+	Encryption                   string                           `json:"encryption,omitempty"`
 }
 
 func RegisterOutbound(registry *outbound.Registry) {
@@ -101,6 +103,7 @@ type Outbound struct {
 	preferAltTransport   atomic.Bool
 	altSwitchesToCompact bool
 	packetAddr           bool
+	encryption           *encryption.ClientInstance
 	xudp                 bool
 }
 
@@ -198,6 +201,12 @@ func NewOutbound(ctx context.Context, router adapter.Router, logger log.ContextL
 			outbound.xudp = true
 		default:
 			return nil, E.New("unknown packet encoding: ", *options.PacketEncoding)
+		}
+	}
+	if options.Encryption != "" && options.Encryption != "none" {
+		outbound.encryption, err = newEncryptionInstance(options.Encryption)
+		if err != nil {
+			return nil, err
 		}
 	}
 	outbound.client, err = vless.NewClient(options.UUID, options.Flow, logger)
@@ -345,6 +354,10 @@ func (h *vlessDialer) DialContext(ctx context.Context, network string, destinati
 	if err != nil {
 		return nil, err
 	}
+	conn, err = h.wrapEncryption(ctx, conn)
+	if err != nil {
+		return nil, err
+	}
 	switch N.NetworkName(network) {
 	case N.NetworkTCP:
 		h.logger.InfoContext(ctx, "outbound connection to ", destination)
@@ -386,6 +399,10 @@ func (h *vlessDialer) ListenPacket(ctx context.Context, destination M.Socksaddr)
 	}
 	if err != nil {
 		common.Close(conn)
+		return nil, err
+	}
+	conn, err = h.wrapEncryption(ctx, conn)
+	if err != nil {
 		return nil, err
 	}
 	if h.xudp {

@@ -7346,7 +7346,12 @@ class ConfigurationFragment @JvmOverloads constructor(
                     if (DataStore.hapticFeedback) it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                     val proxyEntity = entity
                     if (!select) {
-                        showNodeCascadingMenu(it, proxyEntity)
+                        pf?.enterReorderMode()
+                        if (pf?.isReorderMode == true) {
+                            it.post { itemTouchHelper.startDrag(this) }
+                        } else {
+                            showNodeCascadingMenu(it, proxyEntity)
+                        }
                         true
                     } else {
                         false

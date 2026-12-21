@@ -968,6 +968,9 @@ fun buildSingBoxOutboundStandardV2RayBean(bean: StandardV2RayBean): Outbound {
                 }
                 if (bean.realityPubKey.isNotBlank() && bean.realitySupportX25519MLKEM768 != null) {
                     reality_support_x25519mlkem768 = bean.realitySupportX25519MLKEM768
+            if (bean.vlessEncryption.isNotBlank() && bean.vlessEncryption != "none") {
+                encryption = bean.vlessEncryption.trim()
+            }
                 }
                 tls = buildSingBoxOutboundTLS(bean)
                 transport = buildSingBoxOutboundStreamSettings(bean)

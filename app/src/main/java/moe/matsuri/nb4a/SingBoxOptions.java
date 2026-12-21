@@ -4432,6 +4432,7 @@ public class SingBoxOptions {
 
         public String packet_encoding;
 
+        public String encryption;
         public Boolean reality_support_x25519mlkem768;
 
     }

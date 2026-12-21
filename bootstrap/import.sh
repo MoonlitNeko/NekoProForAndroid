@@ -38,9 +38,9 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=26.12.14"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=26.12.14-preview"),
-    ("VERSION_CODE=632", "VERSION_CODE=634"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=26.12.15"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=26.12.15-preview"),
+    ("VERSION_CODE=632", "VERSION_CODE=635"),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.8"),
 ])
 
@@ -85,6 +85,12 @@ patch("libcore/protocol/loadbalance/outbound.go", [
 patch("libcore/box.go", [
     ("naiveOpt.TLS.Fragment = false", 'naiveOpt.TLS.Fragment = ""'),
     ("naiveOpt.TLS.RecordFragment = false", "naiveOpt.TLS.RecordFragmentSetLx = false"),
+])
+
+# XHTTP: OwnBox defaults no_grpc_header=true, which breaks stream-one
+# behind Cloudflare/CDN (gRPC content type keys response streaming).
+patch("app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/V2RayFmt.kt", [
+    ("                no_grpc_header = com.google.gson.JsonPrimitive(true)\n", ""),
 ])
 
 # APK output filename prefix

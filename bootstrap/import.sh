@@ -38,8 +38,8 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.1"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.1"),
     ("VERSION_CODE=632", "VERSION_CODE=641"),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.8"),
 ])
@@ -443,10 +443,10 @@ NekoPro 是客户端软件，**不内置或销售第三方代理订阅，也不�
 | 内核 | sing-box-lx `v1.15.0-lx.1-rc.8`（sing-box 1.15 基线，已启用 XHTTP） |
 | 额外协议 | TrustTunnel、MASQUE（WARP）、OpenVPN、OpenConnect、IKEv2 等（在 OwnBox 能力之上扩展） |
 | 包名 | `com.nekomax.app`（与 OwnBox 的 `com.ownbox.app` 独立，可并存安装） |
-| 版本号 | 自有 **V1.x** 体系（V1.0、V1.1…），`versionCode` 自 640 起递增，与 OwnBox 版本号无关 |
+| 版本号 | 自有 **V1.x** 体系（V1.0、V1.1.0.1、V1.1.0.2…），`versionCode` 自 640 起递增，与 OwnBox 版本号无关 |
 | 许可 | GPL-3.0，与 OwnBox 相同；保留上游版权声明 |
 
-### [v1.1 正式版](https://github.com/MoonlitNeko/NekoProForAndroid/releases/tag/v1.1)
+### [v1.1.0.1 正式版](https://github.com/MoonlitNeko/NekoProForAndroid/releases/tag/v1.1.0.1)
 
 首个正式发布：OwnBox 基线 + sing-box-lx 内核（含 XHTTP）。请从 Releases 下载与设备架构匹配的安装包。
 
@@ -563,7 +563,7 @@ NekoPro 是客户端软件，**不内置或销售第三方代理订阅，也不�
   - Core: sing-box-lx `v1.15.0-lx.1-rc.8` with XHTTP enabled
   - Extra protocol entries: TrustTunnel, MASQUE (WARP), OpenVPN, OpenConnect, IKEv2
   - Package `com.nekomax.app` — installs side by side with OwnBox
-  - Versioning: independent **V1.x** scheme (not OwnBox numbers)
+  - Versioning: independent **V1.x** scheme (1.1.0.x increments) (not OwnBox numbers)
 
   ### Download
 

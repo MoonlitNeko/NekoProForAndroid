@@ -38,9 +38,9 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.3"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.3"),
-    ("VERSION_CODE=632", "VERSION_CODE=643"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.4"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.4"),
+    ("VERSION_CODE=632", "VERSION_CODE=644"),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.8"),
 ])
 
@@ -341,19 +341,35 @@ patch("app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt", [
                 var lpDragStarted = false
                 var lpDownX = 0f
                 var lpDownY = 0f
+                var lpLastX = 0f
+                var lpLastY = 0f
                 view.setOnTouchListener { v, event ->
                     when (event.actionMasked) {
                         MotionEvent.ACTION_DOWN -> {
                             lpDownX = event.rawX
                             lpDownY = event.rawY
+                            lpLastX = event.rawX
+                            lpLastY = event.rawY
                             lpPending = false
                             lpDragStarted = false
                         }
                         MotionEvent.ACTION_MOVE -> {
+                            if (!lpPending) {
+                                lpLastX = event.rawX
+                                lpLastY = event.rawY
+                            }
                             if (lpPending && !lpDragStarted) {
                                 val dx = event.rawX - lpDownX
                                 val dy = event.rawY - lpDownY
-                                val slop = ViewConfiguration.get(v.context).scaledTouchSlop
+                                // Anchor is the finger position when the long-press
+                                // fired (not ACTION_DOWN): natural drift during the
+                                // hold must not count as a drag. Require a deliberate
+                                // move (>=24dp) before entering reorder mode, otherwise
+                                // release shows the node menu.
+                                val slop = maxOf(
+                                    ViewConfiguration.get(v.context).scaledTouchSlop * 3,
+                                    (24 * v.resources.displayMetrics.density).toInt()
+                                )
                                 if (dx * dx + dy * dy > slop * slop) {
                                     lpDragStarted = true
                                     lpPending = false
@@ -391,6 +407,8 @@ patch("app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt", [
                         false
                     }""",
      """                    if (!select) {
+                        lpDownX = lpLastX
+                        lpDownY = lpLastY
                         lpPending = true
                         lpDragStarted = false
                         it.parent?.requestDisallowInterceptTouchEvent(true)

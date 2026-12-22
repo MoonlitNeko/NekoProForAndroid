@@ -38,9 +38,9 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.4"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.4"),
-    ("VERSION_CODE=632", "VERSION_CODE=644"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.5"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.5"),
+    ("VERSION_CODE=632", "VERSION_CODE=645"),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.8"),
 ])
 
@@ -332,8 +332,9 @@ patch("app/src/main/AndroidManifest.xml", [
             android:configChanges="uiMode" />"""),
 ])
 # Long-press node card: hold still and release = original node menu;
-# long-press then move = enter reorder mode and drag (drop auto-saves).
-# Fall back to menu when reorder unavailable.
+# Long-press shows the node menu immediately (original OwnBox behaviour);
+# keep holding a full 2 seconds to dismiss the menu and enter drag reorder
+# (drop auto-saves). Releasing before 2s leaves the menu open.
 patch("app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt", [
     ("""                view.isLongClickable = true
                 view.setOnLongClickListener {""",
@@ -346,6 +347,7 @@ patch("app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt", [
                 var lpDownTime = 0L
                 var lpMoved = false
                 var lpDragRunnable: Runnable? = null
+                var lpMenuShownAt = 0L
                 view.setOnTouchListener { v, event ->
                     when (event.actionMasked) {
                         MotionEvent.ACTION_DOWN -> {
@@ -370,34 +372,34 @@ patch("app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt", [
                                 val dy = event.rawY - lpDownY
                                 // Anchor is the finger position when the long-press
                                 // fired (not ACTION_DOWN): natural drift during the
-                                // hold must not count as a move. Drag reorder only
-                                // starts after holding a full 2 seconds (timer in the
-                                // long-click listener); releasing before that while
-                                // holding still shows the node menu.
+                                // hold must not count as a move. The menu is already
+                                // showing (long-click); holding still for a full
+                                // 2 seconds dismisses it and starts drag reorder.
                                 val slop = maxOf(
                                     ViewConfiguration.get(v.context).scaledTouchSlop * 3,
                                     (24 * v.resources.displayMetrics.density).toInt()
                                 )
                                 if (dx * dx + dy * dy > slop * slop) {
                                     lpMoved = true
+                                    lpDragRunnable?.let { v.removeCallbacks(it) }
+                                    lpDragRunnable = null
                                 }
                             }
                         }
                         MotionEvent.ACTION_UP -> {
                             lpDragRunnable?.let { v.removeCallbacks(it) }
                             lpDragRunnable = null
-                            if (lpPending && !lpDragStarted && !lpMoved) {
-                                lpPending = false
-                                showNodeCascadingMenu(v, entity)
-                            } else {
-                                lpPending = false
-                            }
+                            lpPending = false
+                            moe.matsuri.nb4a.ui.MenuScrimHelper.externalTouchObserver = null
                             v.parent?.requestDisallowInterceptTouchEvent(false)
                         }
                         MotionEvent.ACTION_CANCEL -> {
-                            lpDragRunnable?.let { v.removeCallbacks(it) }
-                            lpDragRunnable = null
-                            lpPending = false
+                            if (System.currentTimeMillis() - lpMenuShownAt > 250L) {
+                                lpDragRunnable?.let { v.removeCallbacks(it) }
+                                lpDragRunnable = null
+                                lpPending = false
+                                moe.matsuri.nb4a.ui.MenuScrimHelper.externalTouchObserver = null
+                            }
                             v.parent?.requestDisallowInterceptTouchEvent(false)
                         }
                     }
@@ -420,17 +422,49 @@ patch("app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt", [
                         it.parent?.requestDisallowInterceptTouchEvent(true)
                         val holder = this
                         val anchor = it
+                        // Original OwnBox behaviour: menu pops up while still
+                        // holding, not on release.
+                        lpMenuShownAt = System.currentTimeMillis()
+                        showNodeCascadingMenu(anchor, entity)
+                        // If the popup window takes over the touch stream, the
+                        // card stops receiving events; observe releases/moves
+                        // through the popup touch interceptor instead.
+                        moe.matsuri.nb4a.ui.MenuScrimHelper.externalTouchObserver = { ev ->
+                            when (ev.actionMasked) {
+                                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                                    lpDragRunnable?.let { anchor.removeCallbacks(it) }
+                                    lpDragRunnable = null
+                                    lpPending = false
+                                    moe.matsuri.nb4a.ui.MenuScrimHelper.externalTouchObserver = null
+                                }
+                                MotionEvent.ACTION_MOVE -> {
+                                    val dx = ev.rawX - lpDownX
+                                    val dy = ev.rawY - lpDownY
+                                    val slop = maxOf(
+                                        ViewConfiguration.get(anchor.context).scaledTouchSlop * 3,
+                                        (24 * anchor.resources.displayMetrics.density).toInt()
+                                    )
+                                    if (lpPending && dx * dx + dy * dy > slop * slop) {
+                                        lpMoved = true
+                                        lpDragRunnable?.let { anchor.removeCallbacks(it) }
+                                        lpDragRunnable = null
+                                    }
+                                }
+                            }
+                        }
                         val runnable = Runnable {
-                            if (lpPending && !lpDragStarted) {
+                            if (lpPending && !lpDragStarted && !lpMoved) {
                                 lpPending = false
                                 lpDragStarted = true
+                                moe.matsuri.nb4a.ui.MenuScrimHelper.externalTouchObserver = null
+                                activeNodePopupMenu?.dismiss()
+                                activeNodePopupMenu = null
+                                moe.matsuri.nb4a.ui.MenuScrimHelper.dismissActive()
                                 if (DataStore.hapticFeedback) anchor.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                                 val pf2 = parentFragment as? ConfigurationFragment
                                 pf2?.enterReorderMode()
                                 if (pf2?.isReorderMode == true) {
                                     itemTouchHelper.startDrag(holder)
-                                } else {
-                                    showNodeCascadingMenu(anchor, entity)
                                 }
                             }
                         }
@@ -441,6 +475,20 @@ patch("app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt", [
                     } else {
                         false
                     }"""),
+])
+
+# Touch observer plumbing so a long-press menu can report finger release/move
+# even when the popup window owns the touch stream.
+patch("app/src/main/java/moe/matsuri/nb4a/ui/MenuScrimHelper.kt", [
+    ("""    private var activeHandle: SmoothMenuPopup.Handle? = null""",
+     """    private var activeHandle: SmoothMenuPopup.Handle? = null
+
+    var externalTouchObserver: ((android.view.MotionEvent) -> Unit)? = null"""),
+])
+patch("app/src/main/java/io/nekohasekai/sagernet/ui/motion/SmoothMenuPopup.kt", [
+    ("""        popup.setTouchInterceptor { _, event ->""",
+     """        popup.setTouchInterceptor { _, event ->
+            moe.matsuri.nb4a.ui.MenuScrimHelper.externalTouchObserver?.invoke(event)"""),
 ])
 
 # Remove "Adjust Node Order" menu entry (long-press drag is the only entry;

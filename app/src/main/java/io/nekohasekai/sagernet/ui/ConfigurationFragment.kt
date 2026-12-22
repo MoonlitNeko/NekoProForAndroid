@@ -7319,6 +7319,50 @@ class ConfigurationFragment @JvmOverloads constructor(
                         showNodeCascadingMenu(it, proxyEntity, shareOnly = true)
                     }
                 }
+                var lpPending = false
+                var lpDragStarted = false
+                var lpDownX = 0f
+                var lpDownY = 0f
+                view.setOnTouchListener { v, event ->
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            lpDownX = event.rawX
+                            lpDownY = event.rawY
+                            lpPending = false
+                            lpDragStarted = false
+                        }
+                        MotionEvent.ACTION_MOVE -> {
+                            if (lpPending && !lpDragStarted) {
+                                val dx = event.rawX - lpDownX
+                                val dy = event.rawY - lpDownY
+                                val slop = ViewConfiguration.get(v.context).scaledTouchSlop
+                                if (dx * dx + dy * dy > slop * slop) {
+                                    lpDragStarted = true
+                                    lpPending = false
+                                    val pf2 = parentFragment as? ConfigurationFragment
+                                    pf2?.enterReorderMode()
+                                    if (pf2?.isReorderMode == true) {
+                                        itemTouchHelper.startDrag(this)
+                                    } else {
+                                        showNodeCascadingMenu(v, entity)
+                                    }
+                                }
+                            }
+                        }
+                        MotionEvent.ACTION_UP -> {
+                            if (lpPending && !lpDragStarted) {
+                                lpPending = false
+                                showNodeCascadingMenu(v, entity)
+                            }
+                            v.parent?.requestDisallowInterceptTouchEvent(false)
+                        }
+                        MotionEvent.ACTION_CANCEL -> {
+                            lpPending = false
+                            v.parent?.requestDisallowInterceptTouchEvent(false)
+                        }
+                    }
+                    false
+                }
                 view.isLongClickable = true
                 view.setOnLongClickListener {
                     if (adapter?.isReorderMode == true) {
@@ -7333,14 +7377,10 @@ class ConfigurationFragment @JvmOverloads constructor(
                         return@setOnLongClickListener true
                     }
                     if (DataStore.hapticFeedback) it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                    val proxyEntity = entity
                     if (!select) {
-                        pf?.enterReorderMode()
-                        if (pf?.isReorderMode == true) {
-                            it.post { itemTouchHelper.startDrag(this) }
-                        } else {
-                            showNodeCascadingMenu(it, proxyEntity)
-                        }
+                        lpPending = true
+                        lpDragStarted = false
+                        it.parent?.requestDisallowInterceptTouchEvent(true)
                         true
                     } else {
                         false

@@ -7325,6 +7325,9 @@ class ConfigurationFragment @JvmOverloads constructor(
                 var lpDownY = 0f
                 var lpLastX = 0f
                 var lpLastY = 0f
+                var lpDownTime = 0L
+                var lpMoved = false
+                var lpDragRunnable: Runnable? = null
                 view.setOnTouchListener { v, event ->
                     when (event.actionMasked) {
                         MotionEvent.ACTION_DOWN -> {
@@ -7332,6 +7335,10 @@ class ConfigurationFragment @JvmOverloads constructor(
                             lpDownY = event.rawY
                             lpLastX = event.rawX
                             lpLastY = event.rawY
+                            lpDownTime = System.currentTimeMillis()
+                            lpMoved = false
+                            lpDragRunnable?.let { v.removeCallbacks(it) }
+                            lpDragRunnable = null
                             lpPending = false
                             lpDragStarted = false
                         }
@@ -7345,34 +7352,33 @@ class ConfigurationFragment @JvmOverloads constructor(
                                 val dy = event.rawY - lpDownY
                                 // Anchor is the finger position when the long-press
                                 // fired (not ACTION_DOWN): natural drift during the
-                                // hold must not count as a drag. Require a deliberate
-                                // move (>=24dp) before entering reorder mode, otherwise
-                                // release shows the node menu.
+                                // hold must not count as a move. Drag reorder only
+                                // starts after holding a full 2 seconds (timer in the
+                                // long-click listener); releasing before that while
+                                // holding still shows the node menu.
                                 val slop = maxOf(
                                     ViewConfiguration.get(v.context).scaledTouchSlop * 3,
                                     (24 * v.resources.displayMetrics.density).toInt()
                                 )
                                 if (dx * dx + dy * dy > slop * slop) {
-                                    lpDragStarted = true
-                                    lpPending = false
-                                    val pf2 = parentFragment as? ConfigurationFragment
-                                    pf2?.enterReorderMode()
-                                    if (pf2?.isReorderMode == true) {
-                                        itemTouchHelper.startDrag(this)
-                                    } else {
-                                        showNodeCascadingMenu(v, entity)
-                                    }
+                                    lpMoved = true
                                 }
                             }
                         }
                         MotionEvent.ACTION_UP -> {
-                            if (lpPending && !lpDragStarted) {
+                            lpDragRunnable?.let { v.removeCallbacks(it) }
+                            lpDragRunnable = null
+                            if (lpPending && !lpDragStarted && !lpMoved) {
                                 lpPending = false
                                 showNodeCascadingMenu(v, entity)
+                            } else {
+                                lpPending = false
                             }
                             v.parent?.requestDisallowInterceptTouchEvent(false)
                         }
                         MotionEvent.ACTION_CANCEL -> {
+                            lpDragRunnable?.let { v.removeCallbacks(it) }
+                            lpDragRunnable = null
                             lpPending = false
                             v.parent?.requestDisallowInterceptTouchEvent(false)
                         }
@@ -7399,6 +7405,25 @@ class ConfigurationFragment @JvmOverloads constructor(
                         lpPending = true
                         lpDragStarted = false
                         it.parent?.requestDisallowInterceptTouchEvent(true)
+                        val holder = this
+                        val anchor = it
+                        val runnable = Runnable {
+                            if (lpPending && !lpDragStarted) {
+                                lpPending = false
+                                lpDragStarted = true
+                                if (DataStore.hapticFeedback) anchor.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                val pf2 = parentFragment as? ConfigurationFragment
+                                pf2?.enterReorderMode()
+                                if (pf2?.isReorderMode == true) {
+                                    itemTouchHelper.startDrag(holder)
+                                } else {
+                                    showNodeCascadingMenu(anchor, entity)
+                                }
+                            }
+                        }
+                        lpDragRunnable = runnable
+                        val delay = (2000L - (System.currentTimeMillis() - lpDownTime)).coerceAtLeast(0L)
+                        anchor.postDelayed(runnable, delay)
                         true
                     } else {
                         false

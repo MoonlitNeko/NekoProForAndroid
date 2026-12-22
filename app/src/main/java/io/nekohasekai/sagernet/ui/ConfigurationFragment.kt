@@ -3907,11 +3907,6 @@ class ConfigurationFragment @JvmOverloads constructor(
                 return true
             }
 
-            R.id.action_reorder_profiles -> {
-                enterReorderMode()
-                return true
-            }
-
             R.id.action_reset_profiles_order -> {
                 resetToDefaultOrder()
                 return true
@@ -5415,7 +5410,6 @@ class ConfigurationFragment @JvmOverloads constructor(
                 true
             }
 
-            val reorderItem = menu.findItem(R.id.action_reorder_profiles)
             val resetOrderItem = menu.findItem(R.id.action_reset_profiles_order)
             val batchItem = menu.findItem(R.id.action_batch_multiselect)
             batchItem?.isVisible = !select
@@ -5423,12 +5417,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 (requireParentFragment() as? ConfigurationFragment)?.enterBatchMode()
                 true
             }
-            reorderItem?.isVisible = !isAllGroupsTab && !select
             resetOrderItem?.isVisible = !isAllGroupsTab && !select
-            reorderItem?.setOnMenuItemClickListener {
-                (requireParentFragment() as? ConfigurationFragment)?.enterReorderMode()
-                true
-            }
             resetOrderItem?.setOnMenuItemClickListener {
                 (requireParentFragment() as? ConfigurationFragment)?.resetToDefaultOrder()
                 true
@@ -7091,7 +7080,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             var lastSelfHasMiddleRow: Boolean? = null
             var lastBoundTx = Long.MIN_VALUE
             var lastBoundRx = Long.MIN_VALUE
-            private fun showNodeCascadingMenu(anchor: View, proxyEntity: ProxyEntity) {
+            private fun showNodeCascadingMenu(anchor: View, proxyEntity: ProxyEntity, shareOnly: Boolean = false) {
                 if (select) return
                 activeNodePopupMenu?.dismiss()
                 val ctx = requireContext()
@@ -7109,6 +7098,10 @@ class ConfigurationFragment @JvmOverloads constructor(
                 val popup = PopupMenu(ctx, effectiveAnchor, gravity)
                 activeNodePopupMenu = popup
                 popup.menuInflater.inflate(R.menu.profile_share_menu, popup.menu)
+                if (shareOnly) {
+                    popup.menu.removeGroup(R.id.group_node_ops)
+                    popup.menu.removeGroup(R.id.group_node_danger)
+                }
                 MenuCompat.setGroupDividerEnabled(popup.menu, true)
                 for (i in 0 until popup.menu.size()) {
                     popup.menu.getItem(i).icon = null
@@ -7295,7 +7288,28 @@ class ConfigurationFragment @JvmOverloads constructor(
                         return@setOnClickListener
                     }
                     if (DataStore.hapticFeedback) it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                    showNodeCascadingMenu(it, entity)
+                    val isSelected = pf?.isSelectedProfile(entity.id) == true
+                    val isConnected = DataStore.serviceState.started && (entity.id == DataStore.currentProfile || (isSelected && pf?.isCurrentProfile(entity.id) == true))
+                    if (isConnected) {
+                        if (entity.type == ProxyEntity.TYPE_CHAIN) {
+                            val builder = MaterialAlertDialogBuilder(requireContext())
+                                .setTitle(R.string.error_title)
+                                .setMessage(R.string.cannot_edit_active_profile)
+                                .setPositiveButton(android.R.string.ok, null)
+                                .setNeutralButton(R.string.action_view_chain) { _, _ ->
+                                    openChainDetailSheet(entity, isConnected = true)
+                                }
+                            io.nekohasekai.sagernet.ui.motion.SmoothMotion.run { builder.showSmooth() }
+                        } else {
+                            alert(getString(R.string.cannot_edit_active_profile)).tryToShow()
+                        }
+                    } else {
+                        it.context.startActivity(
+                            entity.settingIntent(
+                                it.context, proxyGroup.type == GroupType.SUBSCRIPTION
+                            )
+                        )
+                    }
                 }
                 removeButton.setOnClickListener {
                     val pf = parentFragment as? ConfigurationFragment
@@ -7327,7 +7341,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     if (DataStore.hapticFeedback) it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                     val proxyEntity = entity
                     if (!select && proxyEntity.type != ProxyEntity.TYPE_CHAIN && proxyEntity.type != ProxyEntity.TYPE_BALANCER) {
-                        showNodeCascadingMenu(it, proxyEntity)
+                        showNodeCascadingMenu(it, proxyEntity, shareOnly = true)
                     }
                 }
                 view.isLongClickable = true
@@ -7664,9 +7678,10 @@ class ConfigurationFragment @JvmOverloads constructor(
                     val middleRow = trafficText.parent as? LinearLayout
                     middleRow?.isGone = true
                     lastSelfHasMiddleRow = false
-                    editButton.isGone = true
-                    shareLayout.isGone = true
-                    removeButton.isGone = true
+                    val showCardActions = adapter?.isReorderMode != true && !select && !pf.isBatchMode
+                    editButton.isVisible = showCardActions
+                    shareLayout.isVisible = showCardActions
+                    removeButton.isVisible = showCardActions
                     doubleColumnMenuButton.isGone = true
                     dragHandle.isVisible = adapter?.isReorderMode == true
 
@@ -7824,9 +7839,10 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                 bindTestResult(proxyEntity, showTraffic, speedTestText, snap)
 
-                editButton.isGone = true
-                shareLayout.isGone = true
-                removeButton.isGone = true
+                val showCardActions = adapter?.isReorderMode != true && !select && !pf.isBatchMode
+                editButton.isVisible = showCardActions
+                shareLayout.isVisible = showCardActions
+                removeButton.isVisible = showCardActions
                 doubleColumnMenuButton.isGone = true
                 dragHandle.isVisible = adapter?.isReorderMode == true
 

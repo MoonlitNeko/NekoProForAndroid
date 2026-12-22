@@ -212,9 +212,6 @@
                     android:title="@string/sort_and_layout">
                     <menu>
                         <item
-                            android:id="@+id/action_reorder_profiles"
-                            android:title="@string/action_reorder_profiles" />
-                        <item
                             android:id="@+id/action_reset_profiles_order"
                             android:title="@string/action_reset_profiles_order" />
                         <item

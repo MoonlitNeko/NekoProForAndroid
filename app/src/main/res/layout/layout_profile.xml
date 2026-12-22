@@ -99,7 +99,7 @@
                     android:layout_height="wrap_content"
                     android:layout_gravity="top"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="@string/more"
+                    android:contentDescription="@string/share"
                     android:focusable="true"
                     android:visibility="gone"
                     android:nextFocusLeft="@+id/container">
@@ -114,7 +114,7 @@
                             android:id="@+id/shareIcon"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            app:srcCompat="@drawable/ic_baseline_more_vert_24" />
+                            app:srcCompat="@drawable/ic_social_share" />
                     </LinearLayout>
 
                 </LinearLayout>

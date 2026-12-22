@@ -35,7 +35,7 @@ NekoPro 是客户端软件，**不内置或销售第三方代理订阅，也不�
 | 版本号 | 自有 **V1.x** 体系（V1.0、V1.1.0.1、V1.1.0.2…），`versionCode` 自 640 起递增，与 OwnBox 版本号无关 |
 | 许可 | GPL-3.0，与 OwnBox 相同；保留上游版权声明 |
 
-### [v1.1.0.1 正式版](https://github.com/MoonlitNeko/NekoProForAndroid/releases/tag/v1.1.0.1)
+### [v1.1.0.2 正式版](https://github.com/MoonlitNeko/NekoProForAndroid/releases/tag/v1.1.0.2)
 
 首个正式发布：OwnBox 基线 + sing-box-lx 内核（含 XHTTP）。请从 Releases 下载与设备架构匹配的安装包。
 

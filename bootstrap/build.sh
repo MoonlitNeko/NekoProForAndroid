@@ -13,10 +13,7 @@ df -h / | tail -1
 sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/share/swift \
   /opt/hostedtoolcache/CodeQL /usr/local/lib/android/sdk/system-images \
   /usr/local/lib/android/sdk/emulator 2>/dev/null || true
-for d in "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/ndk/*; do
-  [ -d "$d" ] || continue
-  case "$d" in */25.0.8775105) ;; *) sudo rm -rf "$d" ;; esac
-done
+# NOTE: do not delete other NDKs; get_source.sh requires $ANDROID_NDK_HOME.
 df -h / | tail -1
 
 echo ">> Preparing sing-box-lx source"

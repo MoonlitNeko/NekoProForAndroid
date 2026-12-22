@@ -643,6 +643,58 @@ patch("app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt", [
                     }"""),
 ])
 
+# Default route rule: block STUN (UDP 3478) first, before domestic direct,
+# so WebRTC cannot leak the real IP via domestic STUN servers.
+patch("app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt", [
+    # fresh installs: first default rule, enabled
+    ("""            DataStore.rulesFirstCreate = true
+            createRule(
+                RuleEntity(
+                    name = app.getString(R.string.route_opt_block_quic),""",
+     """            DataStore.rulesFirstCreate = true
+            createRule(
+                RuleEntity(
+                    name = "屏蔽 STUN 端口 3478（WebRTC 防泄露）",
+                    network = "udp",
+                    port = "3478",
+                    outbound = -2,
+                    enabled = true
+                )
+            )
+            createRule(
+                RuleEntity(
+                    name = app.getString(R.string.route_opt_block_quic),"""),
+    # existing installs: insert at front once, unless an equivalent rule exists
+    ("""            if (needReload) {
+                rules = SagerDatabase.rulesDao.allRules()
+            }
+        }
+        return rules""",
+     """            if (needReload) {
+                rules = SagerDatabase.rulesDao.allRules()
+            }
+            val hasStunBlock = rules.any {
+                it.outbound == -2L && it.network.contains("udp") &&
+                    it.port.split(",", "\\n").map { p -> p.trim() }.contains("3478")
+            }
+            if (!hasStunBlock) {
+                val firstOrder = rules.minOfOrNull { it.userOrder } ?: 1L
+                SagerDatabase.rulesDao.createRule(
+                    RuleEntity(
+                        name = "屏蔽 STUN 端口 3478（WebRTC 防泄露）",
+                        network = "udp",
+                        port = "3478",
+                        outbound = -2,
+                        enabled = true,
+                        userOrder = firstOrder - 1
+                    )
+                )
+                rules = SagerDatabase.rulesDao.allRules()
+            }
+        }
+        return rules"""),
+])
+
 # VLESS encryption (enc): config generation + libcore wiring
 patch("app/src/main/java/moe/matsuri/nb4a/SingBoxOptions.java", [
     ("public Boolean reality_support_x25519mlkem768;",

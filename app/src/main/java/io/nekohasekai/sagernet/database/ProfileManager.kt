@@ -201,9 +201,9 @@ object ProfileManager {
             DataStore.trackerRuleDefaultAdded = true
             createRule(
                 RuleEntity(
-                    name = "屏蔽 STUN 端口 3478（WebRTC 防泄露）",
+                    name = "屏蔽 STUN 端口 3478/5349/19302（WebRTC 防泄露）",
                     network = "udp",
-                    port = "3478",
+                    port = "3478\n5349\n19302",
                     outbound = -2,
                     enabled = true
                 )
@@ -349,17 +349,28 @@ object ProfileManager {
             if (needReload) {
                 rules = SagerDatabase.rulesDao.allRules()
             }
-            val hasStunBlock = DataStore.stunRuleDefaultAdded || rules.any {
+            val stunRule = rules.firstOrNull {
                 it.outbound == -2L && it.network.contains("udp") &&
                     it.port.split(",", "\n").map { p -> p.trim() }.contains("3478")
             }
-            if (!hasStunBlock) {
+            if (stunRule != null) {
+                val ports = stunRule.port.split(",", "\n")
+                    .map { p -> p.trim() }.filter { p -> p.isNotEmpty() }.toMutableSet()
+                val before = ports.toSet()
+                ports.addAll(listOf("3478", "5349", "19302"))
+                if (ports != before || stunRule.name.contains("3478（")) {
+                    stunRule.port = ports.joinToString("\n")
+                    stunRule.name = "屏蔽 STUN 端口 3478/5349/19302（WebRTC 防泄露）"
+                    SagerDatabase.rulesDao.updateRule(stunRule)
+                    rules = SagerDatabase.rulesDao.allRules()
+                }
+            } else if (!DataStore.stunRuleDefaultAdded) {
                 val firstOrder = rules.minOfOrNull { it.userOrder } ?: 1L
                 SagerDatabase.rulesDao.createRule(
                     RuleEntity(
-                        name = "屏蔽 STUN 端口 3478（WebRTC 防泄露）",
+                        name = "屏蔽 STUN 端口 3478/5349/19302（WebRTC 防泄露）",
                         network = "udp",
-                        port = "3478",
+                        port = "3478\n5349\n19302",
                         outbound = -2,
                         enabled = true,
                         userOrder = firstOrder - 1

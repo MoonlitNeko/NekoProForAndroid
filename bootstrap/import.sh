@@ -778,7 +778,7 @@ patch("app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt", [
             createRule(
                 RuleEntity(
                     name = "屏蔽跟踪器",
-                    domains = "domain:appcenter.ms\ndomain:firebase.io\ndomain:crashlytics.com\ndomain:google-analytics.com\ndomain:googletagmanager.com\ndomain:app-measurement.com\ndomain:doubleclick.net\ndomain:appsflyer.com\ndomain:adjust.com\ndomain:branch.io\ndomain:sentry.io\ndomain:bugsnag.com\ndomain:mixpanel.com\ndomain:amplitude.com\ndomain:segment.io\ndomain:hotjar.com\ndomain:clarity.ms\nfull:connect.facebook.net",
+                    domains = "domain:appcenter.ms\\ndomain:firebase.io\\ndomain:crashlytics.com\\ndomain:google-analytics.com\\ndomain:googletagmanager.com\\ndomain:app-measurement.com\\ndomain:doubleclick.net\\ndomain:appsflyer.com\\ndomain:adjust.com\\ndomain:branch.io\\ndomain:sentry.io\\ndomain:bugsnag.com\\ndomain:mixpanel.com\\ndomain:amplitude.com\\ndomain:segment.io\\ndomain:hotjar.com\\ndomain:clarity.ms\\nfull:connect.facebook.net",
                     outbound = -2,
                     enabled = true
                 )
@@ -793,7 +793,7 @@ patch("app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt", [
                 rules = SagerDatabase.rulesDao.allRules()
             }
             if (!DataStore.trackerRuleDefaultAdded) {
-                val trackerDomains = "domain:appcenter.ms\ndomain:firebase.io\ndomain:crashlytics.com\ndomain:google-analytics.com\ndomain:googletagmanager.com\ndomain:app-measurement.com\ndomain:doubleclick.net\ndomain:appsflyer.com\ndomain:adjust.com\ndomain:branch.io\ndomain:sentry.io\ndomain:bugsnag.com\ndomain:mixpanel.com\ndomain:amplitude.com\ndomain:segment.io\ndomain:hotjar.com\ndomain:clarity.ms\nfull:connect.facebook.net"
+                val trackerDomains = "domain:appcenter.ms\\ndomain:firebase.io\\ndomain:crashlytics.com\\ndomain:google-analytics.com\\ndomain:googletagmanager.com\\ndomain:app-measurement.com\\ndomain:doubleclick.net\\ndomain:appsflyer.com\\ndomain:adjust.com\\ndomain:branch.io\\ndomain:sentry.io\\ndomain:bugsnag.com\\ndomain:mixpanel.com\\ndomain:amplitude.com\\ndomain:segment.io\\ndomain:hotjar.com\\ndomain:clarity.ms\\nfull:connect.facebook.net"
                 val existing = rules.firstOrNull {
                     it.outbound == -2L && it.domains.contains("appcenter.ms")
                 }

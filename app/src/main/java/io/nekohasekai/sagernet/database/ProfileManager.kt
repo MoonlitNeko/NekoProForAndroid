@@ -228,24 +228,7 @@ object ProfileManager {
             createRule(
                 RuleEntity(
                     name = "屏蔽跟踪器",
-                    domains = "domain:appcenter.ms
-domain:firebase.io
-domain:crashlytics.com
-domain:google-analytics.com
-domain:googletagmanager.com
-domain:app-measurement.com
-domain:doubleclick.net
-domain:appsflyer.com
-domain:adjust.com
-domain:branch.io
-domain:sentry.io
-domain:bugsnag.com
-domain:mixpanel.com
-domain:amplitude.com
-domain:segment.io
-domain:hotjar.com
-domain:clarity.ms
-full:connect.facebook.net",
+                    domains = "domain:appcenter.ms\ndomain:firebase.io\ndomain:crashlytics.com\ndomain:google-analytics.com\ndomain:googletagmanager.com\ndomain:app-measurement.com\ndomain:doubleclick.net\ndomain:appsflyer.com\ndomain:adjust.com\ndomain:branch.io\ndomain:sentry.io\ndomain:bugsnag.com\ndomain:mixpanel.com\ndomain:amplitude.com\ndomain:segment.io\ndomain:hotjar.com\ndomain:clarity.ms\nfull:connect.facebook.net",
                     outbound = -2,
                     enabled = true
                 )
@@ -411,24 +394,7 @@ full:connect.facebook.net",
                 rules = SagerDatabase.rulesDao.allRules()
             }
             if (!DataStore.trackerRuleDefaultAdded) {
-                val trackerDomains = "domain:appcenter.ms
-domain:firebase.io
-domain:crashlytics.com
-domain:google-analytics.com
-domain:googletagmanager.com
-domain:app-measurement.com
-domain:doubleclick.net
-domain:appsflyer.com
-domain:adjust.com
-domain:branch.io
-domain:sentry.io
-domain:bugsnag.com
-domain:mixpanel.com
-domain:amplitude.com
-domain:segment.io
-domain:hotjar.com
-domain:clarity.ms
-full:connect.facebook.net"
+                val trackerDomains = "domain:appcenter.ms\ndomain:firebase.io\ndomain:crashlytics.com\ndomain:google-analytics.com\ndomain:googletagmanager.com\ndomain:app-measurement.com\ndomain:doubleclick.net\ndomain:appsflyer.com\ndomain:adjust.com\ndomain:branch.io\ndomain:sentry.io\ndomain:bugsnag.com\ndomain:mixpanel.com\ndomain:amplitude.com\ndomain:segment.io\ndomain:hotjar.com\ndomain:clarity.ms\nfull:connect.facebook.net"
                 val existing = rules.firstOrNull {
                     it.outbound == -2L && it.domains.contains("appcenter.ms")
                 }

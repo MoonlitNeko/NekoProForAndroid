@@ -643,6 +643,14 @@ patch("app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt", [
                     }"""),
 ])
 
+# One-time flags so default-rule migration never re-adds rules the user removed
+patch("app/src/main/java/io/nekohasekai/sagernet/database/DataStore.kt", [
+    ('    var rulesFirstCreate by profileCacheStore.boolean("rulesFirstCreate")',
+     '    var rulesFirstCreate by profileCacheStore.boolean("rulesFirstCreate")\n'
+     '    var stunRuleDefaultAdded by profileCacheStore.boolean("stunRuleDefaultAdded")\n'
+     '    var adsRuleDefaultEnabled by profileCacheStore.boolean("adsRuleDefaultEnabled")'),
+])
+
 # Default route rule: block STUN (UDP 3478) first, before domestic direct,
 # so WebRTC cannot leak the real IP via domestic STUN servers.
 patch("app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt", [
@@ -652,6 +660,8 @@ patch("app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt", [
                 RuleEntity(
                     name = app.getString(R.string.route_opt_block_quic),""",
      """            DataStore.rulesFirstCreate = true
+            DataStore.stunRuleDefaultAdded = true
+            DataStore.adsRuleDefaultEnabled = true
             createRule(
                 RuleEntity(
                     name = "屏蔽 STUN 端口 3478（WebRTC 防泄露）",
@@ -673,7 +683,7 @@ patch("app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt", [
      """            if (needReload) {
                 rules = SagerDatabase.rulesDao.allRules()
             }
-            val hasStunBlock = rules.any {
+            val hasStunBlock = DataStore.stunRuleDefaultAdded || rules.any {
                 it.outbound == -2L && it.network.contains("udp") &&
                     it.port.split(",", "\\n").map { p -> p.trim() }.contains("3478")
             }
@@ -689,6 +699,59 @@ patch("app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt", [
                         userOrder = firstOrder - 1
                     )
                 )
+                rules = SagerDatabase.rulesDao.allRules()
+            }
+            DataStore.stunRuleDefaultAdded = true
+        }
+        return rules"""),
+])
+
+# Default route rule: block ads/trackers (geosite category-ads-all remote
+# rule-set, downloaded via proxy detour; lx core skips it until cached).
+patch("app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt", [
+    ("""            createRule(
+                RuleEntity(
+                    name = app.getString(R.string.route_opt_block_ads),
+                    ruleset = "geosite-category-ads-all",
+                    outbound = -2
+                )
+            )""",
+     """            createRule(
+                RuleEntity(
+                    name = app.getString(R.string.route_opt_block_ads),
+                    domains = "domain:adservice.google.com\\ndomain:admob.com\\ndomain:doubleclick.net\\ndomain:pangolin-sdk-toutiao.com",
+                    ruleset = "geosite-category-ads-all",
+                    outbound = -2,
+                    enabled = true
+                )
+            )"""),
+    ("""            DataStore.stunRuleDefaultAdded = true
+        }
+        return rules""",
+     """            DataStore.stunRuleDefaultAdded = true
+            if (!DataStore.adsRuleDefaultEnabled) {
+                val adsRule = rules.firstOrNull {
+                    it.outbound == -2L && it.ruleset.contains("category-ads-all")
+                }
+                if (adsRule != null) {
+                    if (!adsRule.enabled) {
+                        adsRule.enabled = true
+                        SagerDatabase.rulesDao.updateRule(adsRule)
+                    }
+                } else {
+                    val firstOrder = rules.minOfOrNull { it.userOrder } ?: 1L
+                    SagerDatabase.rulesDao.createRule(
+                        RuleEntity(
+                            name = app.getString(R.string.route_opt_block_ads),
+                            domains = "domain:adservice.google.com\\ndomain:admob.com\\ndomain:doubleclick.net\\ndomain:pangolin-sdk-toutiao.com",
+                            ruleset = "geosite-category-ads-all",
+                            outbound = -2,
+                            enabled = true,
+                            userOrder = firstOrder - 1
+                        )
+                    )
+                }
+                DataStore.adsRuleDefaultEnabled = true
                 rules = SagerDatabase.rulesDao.allRules()
             }
         }

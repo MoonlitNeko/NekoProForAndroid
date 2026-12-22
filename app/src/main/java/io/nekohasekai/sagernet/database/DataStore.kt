@@ -658,6 +658,9 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var subscriptionServerDns by profileCacheStore.string(Key.SUBSCRIPTION_SERVER_DNS)
 
     var rulesFirstCreate by profileCacheStore.boolean("rulesFirstCreate")
+    var stunRuleDefaultAdded by profileCacheStore.boolean("stunRuleDefaultAdded")
+    var adsRuleDefaultEnabled by profileCacheStore.boolean("adsRuleDefaultEnabled")
+    var trackerRuleDefaultAdded by profileCacheStore.boolean("trackerRuleDefaultAdded")
 
     // var enableTLSFragment by configurationStore.boolean(Key.ENABLE_TLS_FRAGMENT)
 

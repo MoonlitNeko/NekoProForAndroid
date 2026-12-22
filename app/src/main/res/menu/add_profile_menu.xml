@@ -123,13 +123,6 @@
         app:showAsAction="always" />
 
     <item
-        android:id="@+id/action_reorder_save"
-        android:icon="@drawable/ic_baseline_check_24"
-        android:title="@string/reorder_save"
-        android:visible="false"
-        app:showAsAction="always" />
-
-    <item
         android:id="@+id/action_batch_select_all"
         android:icon="@drawable/ic_baseline_check_circle_24"
         android:title="@string/invert_selection"

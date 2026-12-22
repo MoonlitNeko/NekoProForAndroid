@@ -2859,10 +2859,6 @@ class ConfigurationFragment @JvmOverloads constructor(
         }.toMap()
         ad.isReorderMode = true
 
-        currentFrag.view?.findViewById<MaterialButton>(R.id.btn_save_reorder)?.let { saveBtn ->
-            applySaveReorderButtonColors(saveBtn)
-            saveBtn.isVisible = true
-        }
         (activity as? MainActivity)?.binding?.fab?.hide()
         (activity as? MainActivity)?.binding?.fab?.hideProgress(false)
         ad.notifyDataSetChanged()
@@ -2887,6 +2883,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         ad?.saveMove()
         exitReorderMode(save = true)
+        return
 
         if (snapshotOrders.isNotEmpty() && currentFrag != null) {
             val mainAct = (activity as? MainActivity) ?: (MessageStore.getCurrentActivity() as? MainActivity)
@@ -2917,10 +2914,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
     fun cancelReorder() {
         if (!isReorderMode) return
-        val currentFrag = getCurrentGroupFragment()
-        currentFrag?.adapter?.cancelMove()
-        exitReorderMode(save = false)
-        safeSnackbar(R.string.reorder_cancelled_toast)
+        saveReorder()
     }
 
     fun exitReorderMode(save: Boolean) {
@@ -2930,7 +2924,6 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
 
         val currentFrag = getCurrentGroupFragment()
-        currentFrag?.view?.findViewById<View>(R.id.btn_save_reorder)?.isGone = true
         (activity as? MainActivity)?.binding?.fab?.show()
 
         currentFrag?.adapter?.let { ad ->
@@ -3001,14 +2994,6 @@ class ConfigurationFragment @JvmOverloads constructor(
         toolbar.menu.findItem(R.id.action_locate_active_profile)?.isVisible = false
         toolbar.menu.findItem(R.id.action_misc)?.isVisible = false
 
-        toolbar.menu.findItem(R.id.action_reorder_save)?.let {
-            it.isVisible = true
-            it.icon?.let { icon ->
-                val tinted = icon.mutate()
-                androidx.core.graphics.drawable.DrawableCompat.setTint(tinted, iconColor)
-                it.icon = tinted
-            }
-        }
     }
 
     private fun restoreToolbarFromReorderMode() {
@@ -3033,7 +3018,6 @@ class ConfigurationFragment @JvmOverloads constructor(
         toolbar.menu.findItem(R.id.action_locate_active_profile)?.isVisible = true
         toolbar.menu.findItem(R.id.action_misc)?.isVisible = true
 
-        toolbar.menu.findItem(R.id.action_reorder_save)?.isVisible = false
     }
 
     var isBatchMode: Boolean = false
@@ -3228,7 +3212,6 @@ class ConfigurationFragment @JvmOverloads constructor(
         toolbar.menu.findItem(R.id.action_connection_url_test)?.isVisible = false
         toolbar.menu.findItem(R.id.action_locate_active_profile)?.isVisible = false
         toolbar.menu.findItem(R.id.action_misc)?.isVisible = false
-        toolbar.menu.findItem(R.id.action_reorder_save)?.isVisible = false
 
         val currentFrag = getCurrentGroupFragment()
         val allIds = currentFrag?.adapter?.configurationIdList ?: emptyList()
@@ -3283,7 +3266,6 @@ class ConfigurationFragment @JvmOverloads constructor(
             R.id.action_batch_url_test,
             R.id.action_batch_speed_test,
             R.id.action_batch_delete,
-            R.id.action_reorder_save
         ).forEach { id ->
             toolbar.menu.findItem(id)?.isVisible = false
         }
@@ -3909,11 +3891,6 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             R.id.action_reset_profiles_order -> {
                 resetToDefaultOrder()
-                return true
-            }
-
-            R.id.action_reorder_save -> {
-                saveReorder()
                 return true
             }
 
@@ -5196,7 +5173,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                 ) {
                     super.clearView(recyclerView, viewHolder)
                     viewHolder.itemView.animate().scaleX(1.0f).scaleY(1.0f).setDuration(150).start()
-                    if (adapter?.isReorderMode != true) {
+                    if (adapter?.isReorderMode == true) {
+                        viewHolder.itemView.post {
+                            (parentFragment as? ConfigurationFragment)?.saveReorder()
+                        }
+                    } else {
                         adapter?.commitMove()
                     }
                 }
@@ -5575,12 +5556,6 @@ class ConfigurationFragment @JvmOverloads constructor(
                 undoManager = UndoSnackbarManager(activity as MainActivity, adapter!!)
                 setupItemTouchHelper()
                 setupBottomBarScrollDriver()
-            }
-            view.findViewById<MaterialButton>(R.id.btn_save_reorder)?.let { saveBtn ->
-                (parentFragment as? ConfigurationFragment)?.applySaveReorderButtonColors(saveBtn)
-                saveBtn.setOnClickListener {
-                    (parentFragment as? ConfigurationFragment)?.saveReorder()
-                }
             }
         }
 

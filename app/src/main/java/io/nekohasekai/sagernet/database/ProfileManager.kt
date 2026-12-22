@@ -196,6 +196,18 @@ object ProfileManager {
         var rules = SagerDatabase.rulesDao.allRules()
         if (rules.isEmpty() && !DataStore.rulesFirstCreate) {
             DataStore.rulesFirstCreate = true
+            DataStore.stunRuleDefaultAdded = true
+            DataStore.adsRuleDefaultEnabled = true
+            DataStore.trackerRuleDefaultAdded = true
+            createRule(
+                RuleEntity(
+                    name = "屏蔽 STUN 端口 3478（WebRTC 防泄露）",
+                    network = "udp",
+                    port = "3478",
+                    outbound = -2,
+                    enabled = true
+                )
+            )
             createRule(
                 RuleEntity(
                     name = app.getString(R.string.route_opt_block_quic),
@@ -207,8 +219,35 @@ object ProfileManager {
             createRule(
                 RuleEntity(
                     name = app.getString(R.string.route_opt_block_ads),
+                    domains = "domain:adservice.google.com\ndomain:admob.com\ndomain:doubleclick.net\ndomain:pangolin-sdk-toutiao.com",
                     ruleset = "geosite-category-ads-all",
-                    outbound = -2
+                    outbound = -2,
+                    enabled = true
+                )
+            )
+            createRule(
+                RuleEntity(
+                    name = "屏蔽跟踪器",
+                    domains = "domain:appcenter.ms
+domain:firebase.io
+domain:crashlytics.com
+domain:google-analytics.com
+domain:googletagmanager.com
+domain:app-measurement.com
+domain:doubleclick.net
+domain:appsflyer.com
+domain:adjust.com
+domain:branch.io
+domain:sentry.io
+domain:bugsnag.com
+domain:mixpanel.com
+domain:amplitude.com
+domain:segment.io
+domain:hotjar.com
+domain:clarity.ms
+full:connect.facebook.net",
+                    outbound = -2,
+                    enabled = true
                 )
             )
             val fuckedCountry = mutableListOf("cn:中国")
@@ -325,6 +364,93 @@ object ProfileManager {
                 }
             }
             if (needReload) {
+                rules = SagerDatabase.rulesDao.allRules()
+            }
+            val hasStunBlock = DataStore.stunRuleDefaultAdded || rules.any {
+                it.outbound == -2L && it.network.contains("udp") &&
+                    it.port.split(",", "\n").map { p -> p.trim() }.contains("3478")
+            }
+            if (!hasStunBlock) {
+                val firstOrder = rules.minOfOrNull { it.userOrder } ?: 1L
+                SagerDatabase.rulesDao.createRule(
+                    RuleEntity(
+                        name = "屏蔽 STUN 端口 3478（WebRTC 防泄露）",
+                        network = "udp",
+                        port = "3478",
+                        outbound = -2,
+                        enabled = true,
+                        userOrder = firstOrder - 1
+                    )
+                )
+                rules = SagerDatabase.rulesDao.allRules()
+            }
+            DataStore.stunRuleDefaultAdded = true
+            if (!DataStore.adsRuleDefaultEnabled) {
+                val adsRule = rules.firstOrNull {
+                    it.outbound == -2L && it.ruleset.contains("category-ads-all")
+                }
+                if (adsRule != null) {
+                    if (!adsRule.enabled) {
+                        adsRule.enabled = true
+                        SagerDatabase.rulesDao.updateRule(adsRule)
+                    }
+                } else {
+                    val firstOrder = rules.minOfOrNull { it.userOrder } ?: 1L
+                    SagerDatabase.rulesDao.createRule(
+                        RuleEntity(
+                            name = app.getString(R.string.route_opt_block_ads),
+                            domains = "domain:adservice.google.com\ndomain:admob.com\ndomain:doubleclick.net\ndomain:pangolin-sdk-toutiao.com",
+                            ruleset = "geosite-category-ads-all",
+                            outbound = -2,
+                            enabled = true,
+                            userOrder = firstOrder - 1
+                        )
+                    )
+                }
+                DataStore.adsRuleDefaultEnabled = true
+                rules = SagerDatabase.rulesDao.allRules()
+            }
+            if (!DataStore.trackerRuleDefaultAdded) {
+                val trackerDomains = "domain:appcenter.ms
+domain:firebase.io
+domain:crashlytics.com
+domain:google-analytics.com
+domain:googletagmanager.com
+domain:app-measurement.com
+domain:doubleclick.net
+domain:appsflyer.com
+domain:adjust.com
+domain:branch.io
+domain:sentry.io
+domain:bugsnag.com
+domain:mixpanel.com
+domain:amplitude.com
+domain:segment.io
+domain:hotjar.com
+domain:clarity.ms
+full:connect.facebook.net"
+                val existing = rules.firstOrNull {
+                    it.outbound == -2L && it.domains.contains("appcenter.ms")
+                }
+                if (existing != null) {
+                    val merged = (existing.domains.split("\n") + trackerDomains.split("\n"))
+                        .map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                    existing.domains = merged.joinToString("\n")
+                    existing.enabled = true
+                    SagerDatabase.rulesDao.updateRule(existing)
+                } else {
+                    val firstOrder = rules.minOfOrNull { it.userOrder } ?: 1L
+                    SagerDatabase.rulesDao.createRule(
+                        RuleEntity(
+                            name = "屏蔽跟踪器",
+                            domains = trackerDomains,
+                            outbound = -2,
+                            enabled = true,
+                            userOrder = firstOrder - 1
+                        )
+                    )
+                }
+                DataStore.trackerRuleDefaultAdded = true
                 rules = SagerDatabase.rulesDao.allRules()
             }
         }

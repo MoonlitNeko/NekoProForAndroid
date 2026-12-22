@@ -648,7 +648,8 @@ patch("app/src/main/java/io/nekohasekai/sagernet/database/DataStore.kt", [
     ('    var rulesFirstCreate by profileCacheStore.boolean("rulesFirstCreate")',
      '    var rulesFirstCreate by profileCacheStore.boolean("rulesFirstCreate")\n'
      '    var stunRuleDefaultAdded by profileCacheStore.boolean("stunRuleDefaultAdded")\n'
-     '    var adsRuleDefaultEnabled by profileCacheStore.boolean("adsRuleDefaultEnabled")'),
+     '    var adsRuleDefaultEnabled by profileCacheStore.boolean("adsRuleDefaultEnabled")\n'
+     '    var trackerRuleDefaultAdded by profileCacheStore.boolean("trackerRuleDefaultAdded")'),
 ])
 
 # Default route rule: block STUN (UDP 3478) first, before domestic direct,
@@ -662,6 +663,7 @@ patch("app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt", [
      """            DataStore.rulesFirstCreate = true
             DataStore.stunRuleDefaultAdded = true
             DataStore.adsRuleDefaultEnabled = true
+            DataStore.trackerRuleDefaultAdded = true
             createRule(
                 RuleEntity(
                     name = "屏蔽 STUN 端口 3478（WebRTC 防泄露）",
@@ -752,6 +754,68 @@ patch("app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt", [
                     )
                 }
                 DataStore.adsRuleDefaultEnabled = true
+                rules = SagerDatabase.rulesDao.allRules()
+            }
+        }
+        return rules"""),
+])
+
+# Default route rule: block common trackers by domain suffix (user's
+# appcenter.ms / firebase.io / crashlytics.com plus common analytics SDKs).
+# firebaseio.com (Realtime Database) is intentionally not included.
+patch("app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt", [
+    # fresh installs: after the ads rule
+    ("""                    ruleset = "geosite-category-ads-all",
+                    outbound = -2,
+                    enabled = true
+                )
+            )""",
+     """                    ruleset = "geosite-category-ads-all",
+                    outbound = -2,
+                    enabled = true
+                )
+            )
+            createRule(
+                RuleEntity(
+                    name = "屏蔽跟踪器",
+                    domains = "domain:appcenter.ms\ndomain:firebase.io\ndomain:crashlytics.com\ndomain:google-analytics.com\ndomain:googletagmanager.com\ndomain:app-measurement.com\ndomain:doubleclick.net\ndomain:appsflyer.com\ndomain:adjust.com\ndomain:branch.io\ndomain:sentry.io\ndomain:bugsnag.com\ndomain:mixpanel.com\ndomain:amplitude.com\ndomain:segment.io\ndomain:hotjar.com\ndomain:clarity.ms\nfull:connect.facebook.net",
+                    outbound = -2,
+                    enabled = true
+                )
+            )"""),
+    # existing installs: merge into the user's tracker rule if present, else insert
+    ("""                DataStore.adsRuleDefaultEnabled = true
+                rules = SagerDatabase.rulesDao.allRules()
+            }
+        }
+        return rules""",
+     """                DataStore.adsRuleDefaultEnabled = true
+                rules = SagerDatabase.rulesDao.allRules()
+            }
+            if (!DataStore.trackerRuleDefaultAdded) {
+                val trackerDomains = "domain:appcenter.ms\ndomain:firebase.io\ndomain:crashlytics.com\ndomain:google-analytics.com\ndomain:googletagmanager.com\ndomain:app-measurement.com\ndomain:doubleclick.net\ndomain:appsflyer.com\ndomain:adjust.com\ndomain:branch.io\ndomain:sentry.io\ndomain:bugsnag.com\ndomain:mixpanel.com\ndomain:amplitude.com\ndomain:segment.io\ndomain:hotjar.com\ndomain:clarity.ms\nfull:connect.facebook.net"
+                val existing = rules.firstOrNull {
+                    it.outbound == -2L && it.domains.contains("appcenter.ms")
+                }
+                if (existing != null) {
+                    val merged = (existing.domains.split("\\n") + trackerDomains.split("\\n"))
+                        .map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                    existing.domains = merged.joinToString("\\n")
+                    existing.enabled = true
+                    SagerDatabase.rulesDao.updateRule(existing)
+                } else {
+                    val firstOrder = rules.minOfOrNull { it.userOrder } ?: 1L
+                    SagerDatabase.rulesDao.createRule(
+                        RuleEntity(
+                            name = "屏蔽跟踪器",
+                            domains = trackerDomains,
+                            outbound = -2,
+                            enabled = true,
+                            userOrder = firstOrder - 1
+                        )
+                    )
+                }
+                DataStore.trackerRuleDefaultAdded = true
                 rules = SagerDatabase.rulesDao.allRules()
             }
         }

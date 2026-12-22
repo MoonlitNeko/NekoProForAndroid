@@ -331,9 +331,58 @@ patch("app/src/main/AndroidManifest.xml", [
             android:name="io.nekohasekai.sagernet.ui.profile.ChainSettingsActivity"
             android:configChanges="uiMode" />"""),
 ])
-# Long-press node card: enter reorder mode and start dragging (replaces long-press menu;
-# edit/share buttons still open the menu). Fall back to menu when reorder unavailable.
+# Long-press node card: hold still and release = original node menu;
+# long-press then move = enter reorder mode and drag (drop auto-saves).
+# Fall back to menu when reorder unavailable.
 patch("app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt", [
+    ("""                view.isLongClickable = true
+                view.setOnLongClickListener {""",
+     """                var lpPending = false
+                var lpDragStarted = false
+                var lpDownX = 0f
+                var lpDownY = 0f
+                view.setOnTouchListener { v, event ->
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            lpDownX = event.rawX
+                            lpDownY = event.rawY
+                            lpPending = false
+                            lpDragStarted = false
+                        }
+                        MotionEvent.ACTION_MOVE -> {
+                            if (lpPending && !lpDragStarted) {
+                                val dx = event.rawX - lpDownX
+                                val dy = event.rawY - lpDownY
+                                val slop = ViewConfiguration.get(v.context).scaledTouchSlop
+                                if (dx * dx + dy * dy > slop * slop) {
+                                    lpDragStarted = true
+                                    lpPending = false
+                                    val pf2 = parentFragment as? ConfigurationFragment
+                                    pf2?.enterReorderMode()
+                                    if (pf2?.isReorderMode == true) {
+                                        itemTouchHelper.startDrag(this)
+                                    } else {
+                                        showNodeCascadingMenu(v, entity)
+                                    }
+                                }
+                            }
+                        }
+                        MotionEvent.ACTION_UP -> {
+                            if (lpPending && !lpDragStarted) {
+                                lpPending = false
+                                showNodeCascadingMenu(v, entity)
+                            }
+                            v.parent?.requestDisallowInterceptTouchEvent(false)
+                        }
+                        MotionEvent.ACTION_CANCEL -> {
+                            lpPending = false
+                            v.parent?.requestDisallowInterceptTouchEvent(false)
+                        }
+                    }
+                    false
+                }
+                view.isLongClickable = true
+                view.setOnLongClickListener {"""),
     ("""                    val proxyEntity = entity
                     if (!select) {
                         showNodeCascadingMenu(it, proxyEntity)
@@ -341,14 +390,10 @@ patch("app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt", [
                     } else {
                         false
                     }""",
-     """                    val proxyEntity = entity
-                    if (!select) {
-                        pf?.enterReorderMode()
-                        if (pf?.isReorderMode == true) {
-                            it.post { itemTouchHelper.startDrag(this) }
-                        } else {
-                            showNodeCascadingMenu(it, proxyEntity)
-                        }
+     """                    if (!select) {
+                        lpPending = true
+                        lpDragStarted = false
+                        it.parent?.requestDisallowInterceptTouchEvent(true)
                         true
                     } else {
                         false

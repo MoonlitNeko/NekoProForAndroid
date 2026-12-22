@@ -707,6 +707,7 @@ object SmoothMenuPopup {
         popup.isOutsideTouchable = true
         popup.elevation = 0f
         popup.setTouchInterceptor { _, event ->
+            moe.matsuri.nb4a.ui.MenuScrimHelper.externalTouchObserver?.invoke(event)
             val outsideCard = event.x < card.left || event.x >= card.right ||
                 event.y < card.top || event.y >= card.bottom
             if (event.actionMasked == MotionEvent.ACTION_DOWN && outsideCard) {

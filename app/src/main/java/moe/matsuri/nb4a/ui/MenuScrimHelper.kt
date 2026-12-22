@@ -19,6 +19,8 @@ object MenuScrimHelper {
     const val TOOLBAR_TOKEN = "toolbar_menu"
 
     private var activeHandle: SmoothMenuPopup.Handle? = null
+
+    var externalTouchObserver: ((android.view.MotionEvent) -> Unit)? = null
     private val toolbarListeners = WeakHashMap<Toolbar, Toolbar.OnMenuItemClickListener>()
 
     fun dismissActive() {

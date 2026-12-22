@@ -543,6 +543,106 @@ patch("app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt", [
                 dragHandle.isVisible = adapter?.isReorderMode == true"""),
 ])
 
+# Reorder: drop = save. No toolbar check / bottom save button; leaving
+# reorder mode always persists the current order (no cancel/confirm).
+patch("app/src/main/res/menu/add_profile_menu.xml", [
+    ("""    <item
+        android:id="@+id/action_reorder_save"
+        android:icon="@drawable/ic_baseline_check_24"
+        android:title="@string/reorder_save"
+        android:visible="false"
+        app:showAsAction="always" />
+
+""", ""),
+])
+patch("app/src/main/res/layout/layout_profile_list.xml", [
+    ("""        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_save_reorder"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="16dp"
+            android:layout_marginBottom="32dp"
+            android:elevation="6dp"
+            android:text="@string/reorder_save"
+            android:textColor="?attr/colorOnPrimary"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            app:backgroundTint="?attr/colorPrimary"
+            app:cornerRadius="24dp"
+            app:icon="@drawable/ic_baseline_check_24"
+            app:iconTint="?attr/colorOnPrimary"
+            android:visibility="gone"
+            tools:visibility="visible" />
+
+""", ""),
+])
+patch("app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt", [
+    # no bottom save button to show
+    ("""        currentFrag.view?.findViewById<MaterialButton>(R.id.btn_save_reorder)?.let { saveBtn ->
+            applySaveReorderButtonColors(saveBtn)
+            saveBtn.isVisible = true
+        }
+""", ""),
+    ("        currentFrag?.view?.findViewById<View>(R.id.btn_save_reorder)?.isGone = true\n", ""),
+    ("""            view.findViewById<MaterialButton>(R.id.btn_save_reorder)?.let { saveBtn ->
+                (parentFragment as? ConfigurationFragment)?.applySaveReorderButtonColors(saveBtn)
+                saveBtn.setOnClickListener {
+                    (parentFragment as? ConfigurationFragment)?.saveReorder()
+                }
+            }
+""", ""),
+    # no toolbar check item
+    ("""        toolbar.menu.findItem(R.id.action_reorder_save)?.let {
+            it.isVisible = true
+            it.icon?.let { icon ->
+                val tinted = icon.mutate()
+                androidx.core.graphics.drawable.DrawableCompat.setTint(tinted, iconColor)
+                it.icon = tinted
+            }
+        }
+""", ""),
+    ("        toolbar.menu.findItem(R.id.action_reorder_save)?.isVisible = false\n", ""),
+    ("            R.id.action_reorder_save\n", ""),
+    ("""            R.id.action_reorder_save -> {
+                saveReorder()
+                return true
+            }
+
+""", ""),
+    # save silently (no toast/undo confirmation)
+    ("""        ad?.saveMove()
+        exitReorderMode(save = true)
+""",
+     """        ad?.saveMove()
+        exitReorderMode(save = true)
+        return
+"""),
+    # leaving reorder mode saves instead of cancelling
+    ("""    fun cancelReorder() {
+        if (!isReorderMode) return
+        val currentFrag = getCurrentGroupFragment()
+        currentFrag?.adapter?.cancelMove()
+        exitReorderMode(save = false)
+        safeSnackbar(R.string.reorder_cancelled_toast)
+    }""",
+     """    fun cancelReorder() {
+        if (!isReorderMode) return
+        saveReorder()
+    }"""),
+    # drop auto-saves and exits reorder mode
+    ("""                    if (adapter?.isReorderMode != true) {
+                        adapter?.commitMove()
+                    }""",
+     """                    if (adapter?.isReorderMode == true) {
+                        viewHolder.itemView.post {
+                            (parentFragment as? ConfigurationFragment)?.saveReorder()
+                        }
+                    } else {
+                        adapter?.commitMove()
+                    }"""),
+])
+
 # VLESS encryption (enc): config generation + libcore wiring
 patch("app/src/main/java/moe/matsuri/nb4a/SingBoxOptions.java", [
     ("public Boolean reality_support_x25519mlkem768;",

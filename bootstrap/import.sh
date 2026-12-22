@@ -38,9 +38,9 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.1"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.1"),
-    ("VERSION_CODE=632", "VERSION_CODE=641"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.2"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.2"),
+    ("VERSION_CODE=632", "VERSION_CODE=642"),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.8"),
 ])
 
@@ -355,6 +355,194 @@ patch("app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt", [
                     }"""),
 ])
 
+# Remove "Adjust Node Order" menu entry (long-press drag is the only entry;
+# keep reset-order / sort / layout / card items)
+patch("app/src/main/res/menu/add_profile_menu.xml", [
+    ("""                        <item
+                            android:id="@+id/action_reorder_profiles"
+                            android:title="@string/action_reorder_profiles" />
+""", ""),
+])
+patch("app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt", [
+    ("""            R.id.action_reorder_profiles -> {
+                enterReorderMode()
+                return true
+            }
+
+""", ""),
+    ("            val reorderItem = menu.findItem(R.id.action_reorder_profiles)\n", ""),
+    ("            reorderItem?.isVisible = !isAllGroupsTab && !select\n", ""),
+    ("""            reorderItem?.setOnMenuItemClickListener {
+                (requireParentFragment() as? ConfigurationFragment)?.enterReorderMode()
+                true
+            }
+""", ""),
+])
+
+# Node card actions (NekoBox style): edit / share / delete icons on the right,
+# tap runs the action directly. Hidden in reorder/select/batch mode.
+patch("app/src/main/res/layout/layout_profile.xml", [
+    ("""                    android:contentDescription="@string/more"
+                    android:focusable="true"
+                    android:visibility="gone"
+                    android:nextFocusLeft="@+id/container">""",
+     """                    android:contentDescription="@string/share"
+                    android:focusable="true"
+                    android:visibility="gone"
+                    android:nextFocusLeft="@+id/container">"""),
+    ('app:srcCompat="@drawable/ic_baseline_more_vert_24" />\n                    </LinearLayout>',
+     'app:srcCompat="@drawable/ic_social_share" />\n                    </LinearLayout>'),
+])
+patch("app/src/main/res/layout/layout_profile_compact.xml", [
+    ("""            <androidx.appcompat.widget.AppCompatImageView
+                android:id="@+id/edit"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:visibility="gone"
+                app:srcCompat="@drawable/ic_image_edit" />""",
+     """            <androidx.appcompat.widget.AppCompatImageView
+                android:id="@+id/edit"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/edit"
+                android:focusable="true"
+                android:padding="8dp"
+                android:visibility="gone"
+                app:srcCompat="@drawable/ic_image_edit" />"""),
+    ("""            <LinearLayout
+                android:id="@+id/share"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/share_layer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content">
+
+                    <androidx.appcompat.widget.AppCompatImageView
+                        android:id="@+id/shareIcon"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        app:srcCompat="@drawable/ic_baseline_more_vert_24" />
+                </LinearLayout>
+            </LinearLayout>""",
+     """            <LinearLayout
+                android:id="@+id/share"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/share"
+                android:focusable="true"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/share_layer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:padding="8dp">
+
+                    <androidx.appcompat.widget.AppCompatImageView
+                        android:id="@+id/shareIcon"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        app:srcCompat="@drawable/ic_social_share" />
+                </LinearLayout>
+            </LinearLayout>"""),
+    ("""            <androidx.appcompat.widget.AppCompatImageView
+                android:id="@+id/remove"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:visibility="gone"
+                app:srcCompat="@drawable/ic_action_delete" />""",
+     """            <androidx.appcompat.widget.AppCompatImageView
+                android:id="@+id/remove"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/delete"
+                android:focusable="true"
+                android:padding="8dp"
+                android:visibility="gone"
+                app:srcCompat="@drawable/ic_action_delete" />"""),
+])
+patch("app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt", [
+    # share icon: share-only submenu (QR / clipboard / config)
+    ("private fun showNodeCascadingMenu(anchor: View, proxyEntity: ProxyEntity) {",
+     "private fun showNodeCascadingMenu(anchor: View, proxyEntity: ProxyEntity, shareOnly: Boolean = false) {"),
+    ("""                popup.menuInflater.inflate(R.menu.profile_share_menu, popup.menu)""",
+     """                popup.menuInflater.inflate(R.menu.profile_share_menu, popup.menu)
+                if (shareOnly) {
+                    popup.menu.removeGroup(R.id.group_node_ops)
+                    popup.menu.removeGroup(R.id.group_node_danger)
+                }"""),
+    # edit icon: go straight to the edit page (same guard as menu action_edit)
+    ("""                    if (DataStore.hapticFeedback) it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    showNodeCascadingMenu(it, entity)
+                }
+                removeButton.setOnClickListener {""",
+     """                    if (DataStore.hapticFeedback) it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    val isSelected = pf?.isSelectedProfile(entity.id) == true
+                    val isConnected = DataStore.serviceState.started && (entity.id == DataStore.currentProfile || (isSelected && pf?.isCurrentProfile(entity.id) == true))
+                    if (isConnected) {
+                        if (entity.type == ProxyEntity.TYPE_CHAIN) {
+                            val builder = MaterialAlertDialogBuilder(requireContext())
+                                .setTitle(R.string.error_title)
+                                .setMessage(R.string.cannot_edit_active_profile)
+                                .setPositiveButton(android.R.string.ok, null)
+                                .setNeutralButton(R.string.action_view_chain) { _, _ ->
+                                    openChainDetailSheet(entity, isConnected = true)
+                                }
+                            io.nekohasekai.sagernet.ui.motion.SmoothMotion.run { builder.showSmooth() }
+                        } else {
+                            alert(getString(R.string.cannot_edit_active_profile)).tryToShow()
+                        }
+                    } else {
+                        it.context.startActivity(
+                            entity.settingIntent(
+                                it.context, proxyGroup.type == GroupType.SUBSCRIPTION
+                            )
+                        )
+                    }
+                }
+                removeButton.setOnClickListener {"""),
+    # share icon: share-only menu
+    ("""                    if (!select && proxyEntity.type != ProxyEntity.TYPE_CHAIN && proxyEntity.type != ProxyEntity.TYPE_BALANCER) {
+                        showNodeCascadingMenu(it, proxyEntity)
+                    }""",
+     """                    if (!select && proxyEntity.type != ProxyEntity.TYPE_CHAIN && proxyEntity.type != ProxyEntity.TYPE_BALANCER) {
+                        showNodeCascadingMenu(it, proxyEntity, shareOnly = true)
+                    }"""),
+    # show the three icons (compact row bind)
+    ("""                    editButton.isGone = true
+                    shareLayout.isGone = true
+                    removeButton.isGone = true
+                    doubleColumnMenuButton.isGone = true
+                    dragHandle.isVisible = adapter?.isReorderMode == true""",
+     """                    val showCardActions = adapter?.isReorderMode != true && !select && !pf.isBatchMode
+                    editButton.isVisible = showCardActions
+                    shareLayout.isVisible = showCardActions
+                    removeButton.isVisible = showCardActions
+                    doubleColumnMenuButton.isGone = true
+                    dragHandle.isVisible = adapter?.isReorderMode == true"""),
+    # show the three icons (normal card bind)
+    ("""                editButton.isGone = true
+                shareLayout.isGone = true
+                removeButton.isGone = true
+                doubleColumnMenuButton.isGone = true
+                dragHandle.isVisible = adapter?.isReorderMode == true""",
+     """                val showCardActions = adapter?.isReorderMode != true && !select && !pf.isBatchMode
+                editButton.isVisible = showCardActions
+                shareLayout.isVisible = showCardActions
+                removeButton.isVisible = showCardActions
+                doubleColumnMenuButton.isGone = true
+                dragHandle.isVisible = adapter?.isReorderMode == true"""),
+])
+
 # VLESS encryption (enc): config generation + libcore wiring
 patch("app/src/main/java/moe/matsuri/nb4a/SingBoxOptions.java", [
     ("public Boolean reality_support_x25519mlkem768;",
@@ -446,7 +634,7 @@ NekoPro 是客户端软件，**不内置或销售第三方代理订阅，也不�
 | 版本号 | 自有 **V1.x** 体系（V1.0、V1.1.0.1、V1.1.0.2…），`versionCode` 自 640 起递增，与 OwnBox 版本号无关 |
 | 许可 | GPL-3.0，与 OwnBox 相同；保留上游版权声明 |
 
-### [v1.1.0.1 正式版](https://github.com/MoonlitNeko/NekoProForAndroid/releases/tag/v1.1.0.1)
+### [v1.1.0.2 正式版](https://github.com/MoonlitNeko/NekoProForAndroid/releases/tag/v1.1.0.2)
 
 首个正式发布：OwnBox 基线 + sing-box-lx 内核（含 XHTTP）。请从 Releases 下载与设备架构匹配的安装包。
 

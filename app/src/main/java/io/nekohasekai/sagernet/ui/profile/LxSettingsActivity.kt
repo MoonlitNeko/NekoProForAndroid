@@ -17,7 +17,7 @@ abstract class LxSettingsActivity(
     private val preferencesRes: Int,
 ) : ProfileSettingsActivity<LxBean>() {
 
-    override fun createEntity() = LxBean().apply { this.protocol = protocol }.applyDefaultValues()
+    override fun createEntity() = LxBean().apply { this.protocol = this@LxSettingsActivity.protocol }.applyDefaultValues()
 
     private val pbm = PreferenceBindingManager()
     private val name = pbm.add(PreferenceBinding(Type.Text, "name"))
@@ -47,13 +47,13 @@ abstract class LxSettingsActivity(
     private val extraJson = pbm.add(PreferenceBinding(Type.Text, "extraJson"))
 
     override fun LxBean.init() {
-        if (protocol.isNullOrBlank()) protocol = this@LxSettingsActivity.protocol
+        protocol = this@LxSettingsActivity.protocol
         pbm.writeToCacheAll(this)
     }
 
     override fun LxBean.serialize() {
         pbm.fromCacheAll(this)
-        if (protocol.isNullOrBlank()) protocol = this@LxSettingsActivity.protocol
+        protocol = this@LxSettingsActivity.protocol
     }
 
     override fun PreferenceFragmentCompat.createPreferences(

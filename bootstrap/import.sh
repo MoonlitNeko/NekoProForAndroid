@@ -38,9 +38,9 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.2"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.2"),
-    ("VERSION_CODE=632", "VERSION_CODE=642"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.3"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.3"),
+    ("VERSION_CODE=632", "VERSION_CODE=643"),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.8"),
 ])
 
@@ -652,7 +652,7 @@ patch("app/src/main/java/io/nekohasekai/sagernet/database/DataStore.kt", [
      '    var trackerRuleDefaultAdded by profileCacheStore.boolean("trackerRuleDefaultAdded")'),
 ])
 
-# Default route rule: block STUN (UDP 3478) first, before domestic direct,
+# Default route rule: block STUN (UDP 3478/5349/19302) first, before domestic direct,
 # so WebRTC cannot leak the real IP via domestic STUN servers.
 patch("app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt", [
     # fresh installs: first default rule, enabled
@@ -666,9 +666,9 @@ patch("app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt", [
             DataStore.trackerRuleDefaultAdded = true
             createRule(
                 RuleEntity(
-                    name = "屏蔽 STUN 端口 3478（WebRTC 防泄露）",
+                    name = "屏蔽 STUN 端口 3478/5349/19302（WebRTC 防泄露）",
                     network = "udp",
-                    port = "3478",
+                    port = "3478\\n5349\\n19302",
                     outbound = -2,
                     enabled = true
                 )
@@ -685,17 +685,28 @@ patch("app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt", [
      """            if (needReload) {
                 rules = SagerDatabase.rulesDao.allRules()
             }
-            val hasStunBlock = DataStore.stunRuleDefaultAdded || rules.any {
+            val stunRule = rules.firstOrNull {
                 it.outbound == -2L && it.network.contains("udp") &&
                     it.port.split(",", "\\n").map { p -> p.trim() }.contains("3478")
             }
-            if (!hasStunBlock) {
+            if (stunRule != null) {
+                val ports = stunRule.port.split(",", "\\n")
+                    .map { p -> p.trim() }.filter { p -> p.isNotEmpty() }.toMutableSet()
+                val before = ports.toSet()
+                ports.addAll(listOf("3478", "5349", "19302"))
+                if (ports != before || stunRule.name.contains("3478（")) {
+                    stunRule.port = ports.joinToString("\\n")
+                    stunRule.name = "屏蔽 STUN 端口 3478/5349/19302（WebRTC 防泄露）"
+                    SagerDatabase.rulesDao.updateRule(stunRule)
+                    rules = SagerDatabase.rulesDao.allRules()
+                }
+            } else if (!DataStore.stunRuleDefaultAdded) {
                 val firstOrder = rules.minOfOrNull { it.userOrder } ?: 1L
                 SagerDatabase.rulesDao.createRule(
                     RuleEntity(
-                        name = "屏蔽 STUN 端口 3478（WebRTC 防泄露）",
+                        name = "屏蔽 STUN 端口 3478/5349/19302（WebRTC 防泄露）",
                         network = "udp",
-                        port = "3478",
+                        port = "3478\\n5349\\n19302",
                         outbound = -2,
                         enabled = true,
                         userOrder = firstOrder - 1

@@ -7323,19 +7323,35 @@ class ConfigurationFragment @JvmOverloads constructor(
                 var lpDragStarted = false
                 var lpDownX = 0f
                 var lpDownY = 0f
+                var lpLastX = 0f
+                var lpLastY = 0f
                 view.setOnTouchListener { v, event ->
                     when (event.actionMasked) {
                         MotionEvent.ACTION_DOWN -> {
                             lpDownX = event.rawX
                             lpDownY = event.rawY
+                            lpLastX = event.rawX
+                            lpLastY = event.rawY
                             lpPending = false
                             lpDragStarted = false
                         }
                         MotionEvent.ACTION_MOVE -> {
+                            if (!lpPending) {
+                                lpLastX = event.rawX
+                                lpLastY = event.rawY
+                            }
                             if (lpPending && !lpDragStarted) {
                                 val dx = event.rawX - lpDownX
                                 val dy = event.rawY - lpDownY
-                                val slop = ViewConfiguration.get(v.context).scaledTouchSlop
+                                // Anchor is the finger position when the long-press
+                                // fired (not ACTION_DOWN): natural drift during the
+                                // hold must not count as a drag. Require a deliberate
+                                // move (>=24dp) before entering reorder mode, otherwise
+                                // release shows the node menu.
+                                val slop = maxOf(
+                                    ViewConfiguration.get(v.context).scaledTouchSlop * 3,
+                                    (24 * v.resources.displayMetrics.density).toInt()
+                                )
                                 if (dx * dx + dy * dy > slop * slop) {
                                     lpDragStarted = true
                                     lpPending = false
@@ -7378,6 +7394,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                     }
                     if (DataStore.hapticFeedback) it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                     if (!select) {
+                        lpDownX = lpLastX
+                        lpDownY = lpLastY
                         lpPending = true
                         lpDragStarted = false
                         it.parent?.requestDisallowInterceptTouchEvent(true)

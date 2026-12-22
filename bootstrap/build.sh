@@ -7,6 +7,18 @@ set -euo pipefail
 exec > >(tee /tmp/nekomax-build.log) 2>&1
 trap 'echo "::error::BUILD FAILED at line $LINENO"; grep -iE "error:|e: file|FAILED|undefined:|unknown field|no required module" /tmp/nekomax-build.log | tail -25 | while IFS= read -r l; do echo "::error::$l"; done' ERR
 
+
+echo ">> Freeing runner disk"
+df -h / | tail -1
+sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/share/swift \
+  /opt/hostedtoolcache/CodeQL /usr/local/lib/android/sdk/system-images \
+  /usr/local/lib/android/sdk/emulator 2>/dev/null || true
+for d in "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/ndk/*; do
+  [ -d "$d" ] || continue
+  case "$d" in */25.0.8775105) ;; *) sudo rm -rf "$d" ;; esac
+done
+df -h / | tail -1
+
 echo ">> Preparing sing-box-lx source"
 bash buildScript/lib/core/get_source.sh
 

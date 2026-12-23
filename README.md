@@ -172,3 +172,10 @@ NekoPro 是客户端软件，**不内置或销售第三方代理订阅，也不�
   - [Issues](https://github.com/MoonlitNeko/NekoProForAndroid/issues)
 
 </details>
+
+## 电脑版（Windows）
+
+NekoPro 电脑版代码在 [`windows/`](windows/) 目录，与安卓版同一个仓库维护。sing-box-lx 内核，支持订阅导入、节点列表、系统代理和国内/腾讯直连分流；第一版没有 TUN，只有系统代理。
+
+- 下载：[Releases](https://github.com/MoonlitNeko/NekoProForAndroid/releases) 里找 `win-v*` 标签的版本
+- 说明：见 [`windows/README.md`](windows/README.md)

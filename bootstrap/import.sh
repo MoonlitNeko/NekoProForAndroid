@@ -38,9 +38,9 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.10"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.10"),
-    ("VERSION_CODE=632", "VERSION_CODE=650"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.11"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.11"),
+    ("VERSION_CODE=632", "VERSION_CODE=651"),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.9"),
 ])
 
@@ -1120,6 +1120,61 @@ patch("libcore/protocol/vless/outbound.go", [
 	if h.xudp {"""),
 ])
 
+
+# TUN implementation adjustable: OwnBox hard-disables the preference and
+# forces Sing-Tun in DataStore + config (stack=null). Unlock it with the two
+# stacks the lx core actually ships: Sing-Tun ("go", default, unchanged
+# behaviour) and System ("system"). gVisor/Mixed need with_gvisor, which the
+# lx 1.15 line dropped; the core silently falls back to Sing-Tun for them,
+# so they are not offered as fake options.
+patch("app/src/main/java/io/nekohasekai/sagernet/database/DataStore.kt", [
+    ("""    var tunImplementation: Int
+        get() = TunImplementation.SING_TUN
+        set(_) {
+            configurationStore.putString(Key.TUN_IMPLEMENTATION, TunImplementation.SING_TUN.toString())
+        }""",
+     "    var tunImplementation by configurationStore.stringToInt(Key.TUN_IMPLEMENTATION) { TunImplementation.SING_TUN }"),
+])
+patch("app/src/main/java/io/nekohasekai/sagernet/ui/settings/VpnSettingsFragment.kt", [
+    ("""        findPreference<SimpleMenuPreference>(Key.TUN_IMPLEMENTATION)?.apply {
+            summaryProvider = null
+            value = io.nekohasekai.sagernet.TunImplementation.SING_TUN.toString()
+            isEnabled = false
+            summary = "Sing-Tun (官方最新原生协议栈)"
+        }""",
+     "        findPreference<SimpleMenuPreference>(Key.TUN_IMPLEMENTATION)?.onPreferenceChangeListener = reloadListener"),
+])
+patch("app/src/main/res/values/arrays.xml", [
+    ("""    <string-array name="tun_implementation">
+        <item>gVisor (兼容模式)</item>
+        <item>System (兼容模式)</item>
+        <item>Mixed (兼容模式)</item>
+        <item>Sing-Tun (官方最新 TUN / 推荐)</item>
+    </string-array>""",
+     """    <string-array name="tun_implementation">
+        <item>Sing-Tun (官方最新原生协议栈 / 推荐)</item>
+        <item>System (系统协议栈)</item>
+    </string-array>
+
+    <string-array name="tun_implementation_values">
+        <item>3</item>
+        <item>1</item>
+    </string-array>"""),
+])
+patch("app/src/main/res/xml/settings_vpn.xml", [
+    ('app:entryValues="@array/int_array_4"',
+     'app:entryValues="@array/tun_implementation_values"'),
+])
+patch("app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt", [
+    ("""                // sing-box 1.15 官方全面废弃 stack 字段，底层统一采用高性能原生 sing-tun 协议栈
+                stack = null""",
+     """                // TUN 实现可调：Sing-Tun 默认不写 stack（内核原生协议栈，
+                // 与旧版行为一致）；System 写 stack=system，重启 VPN 生效。
+                stack = when (DataStore.tunImplementation) {
+                    io.nekohasekai.sagernet.TunImplementation.SYSTEM -> "system"
+                    else -> null
+                }"""),
+])
 
 PY
 

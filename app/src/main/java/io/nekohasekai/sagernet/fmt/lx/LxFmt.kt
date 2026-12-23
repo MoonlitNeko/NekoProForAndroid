@@ -156,16 +156,26 @@ fun buildSingBoxOutboundLxBean(bean: LxBean): SingBoxOptions.SingBoxOption {
             map["tls"] = tls
         }
         "masque" -> {
-            isEndpoint = false
-            map["type"] = "masque"
+            // sing-box-lx rc.9 removed the masque outbound; WARP MASQUE is
+            // the masque-client endpoint (profile/private_key/public_key/
+            // address). Plain IPs get host prefixes, as address is prefixes.
+            isEndpoint = true
+            map["type"] = "masque-client"
             map["server"] = bean.serverAddress
             map["server_port"] = bean.serverPort
             map["profile"] = "cloudflare"
             map["private_key"] = bean.privateKey
             map["public_key"] = bean.publicKey
-            val addresses = bean.localAddress.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-            addresses.firstOrNull { !it.contains(':') }?.let { map["ip"] = it }
-            addresses.firstOrNull { it.contains(':') }?.let { map["ipv6"] = it }
+            val addresses = bean.localAddress.split(',').map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .map { addr ->
+                    when {
+                        addr.contains('/') -> addr
+                        addr.contains(':') -> "$addr/128"
+                        else -> "$addr/32"
+                    }
+                }
+            if (addresses.isNotEmpty()) map["address"] = addresses
             if ((bean.mtu ?: 0) > 0) map["mtu"] = bean.mtu
             if (bean.sni.isNotBlank() || bean.insecure) map["tls"] = bean.tlsMap()
         }

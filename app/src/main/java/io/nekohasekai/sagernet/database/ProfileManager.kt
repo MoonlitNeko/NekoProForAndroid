@@ -201,6 +201,7 @@ object ProfileManager {
             DataStore.trackerRuleDefaultAdded = true
             DataStore.tencentDirectRuleDefaultAdded = true
             DataStore.tencentDirectRuleV2 = true
+            DataStore.tencentDirectRuleV3 = true
             createRule(
                 RuleEntity(
                     name = "屏蔽 STUN 端口 3478/5349/19302（WebRTC 防泄露）",
@@ -238,7 +239,7 @@ object ProfileManager {
             createRule(
                 RuleEntity(
                     name = "腾讯直连",
-                    domains = "domain:qq.com\ndomain:tencent.com\ndomain:wechat.com\ndomain:weixin.com\ndomain:qcloud.com\ndomain:myqcloud.com\ndomain:tencent-cloud.com\ndomain:gtimg.com\ndomain:qpic.cn\ndomain:qlogo.cn\ndomain:idqqimg.com\ndomain:tenpay.com\ndomain:qqmail.com\ndomain:weiyun.com\ndomain:myapp.com\ndomain:smtcdns.net\ndomain:tencentcloud.com\ndomain:qq.cn\ndomain:tencentvideo.com\ndomain:qcloudcdn.com\ndomain:tencentsuite.com\ndomain:wechatpay.com\ndomain:tenpay.cn\ndomain:qqmusic.com\ndomain:tencentmusic.com\ndomain:kugou.com\ndomain:kuwo.cn\ndomain:douyu.com\ndomain:huya.com\ndomain:sogou.com\ngeosite:tencent",
+                    domains = "domain:qq.com\ndomain:tencent.com\ndomain:wechat.com\ndomain:weixin.com\ndomain:qcloud.com\ndomain:myqcloud.com\ndomain:tencent-cloud.com\ndomain:tencent-cloud.net\ndomain:gtimg.com\ndomain:qpic.cn\ndomain:qlogo.cn\ndomain:idqqimg.com\ndomain:tenpay.com\ndomain:qqmail.com\ndomain:weiyun.com\ndomain:myapp.com\ndomain:smtcdns.net\ndomain:tencentcloud.com\ndomain:qq.cn\ndomain:tencentvideo.com\ndomain:qcloudcdn.com\ndomain:tencentsuite.com\ndomain:wechatpay.com\ndomain:tenpay.cn\ndomain:qqmusic.com\ndomain:tencentmusic.com\ndomain:kugou.com\ndomain:kuwo.cn\ndomain:douyu.com\ndomain:huya.com\ndomain:sogou.com\ngeosite:tencent",
                     outbound = -1,
                     enabled = true
                 )
@@ -440,8 +441,8 @@ object ProfileManager {
                 DataStore.trackerRuleDefaultAdded = true
                 rules = SagerDatabase.rulesDao.allRules()
             }
-            if (!DataStore.tencentDirectRuleV2) {
-                val tencentDomains = "domain:qq.com\ndomain:tencent.com\ndomain:wechat.com\ndomain:weixin.com\ndomain:qcloud.com\ndomain:myqcloud.com\ndomain:tencent-cloud.com\ndomain:gtimg.com\ndomain:qpic.cn\ndomain:qlogo.cn\ndomain:idqqimg.com\ndomain:tenpay.com\ndomain:qqmail.com\ndomain:weiyun.com\ndomain:myapp.com\ndomain:smtcdns.net\ndomain:tencentcloud.com\ndomain:qq.cn\ndomain:tencentvideo.com\ndomain:qcloudcdn.com\ndomain:tencentsuite.com\ndomain:wechatpay.com\ndomain:tenpay.cn\ndomain:qqmusic.com\ndomain:tencentmusic.com\ndomain:kugou.com\ndomain:kuwo.cn\ndomain:douyu.com\ndomain:huya.com\ndomain:sogou.com\ngeosite:tencent"
+            if (!DataStore.tencentDirectRuleV3) {
+                val tencentDomains = "domain:qq.com\ndomain:tencent.com\ndomain:wechat.com\ndomain:weixin.com\ndomain:qcloud.com\ndomain:myqcloud.com\ndomain:tencent-cloud.com\ndomain:tencent-cloud.net\ndomain:gtimg.com\ndomain:qpic.cn\ndomain:qlogo.cn\ndomain:idqqimg.com\ndomain:tenpay.com\ndomain:qqmail.com\ndomain:weiyun.com\ndomain:myapp.com\ndomain:smtcdns.net\ndomain:tencentcloud.com\ndomain:qq.cn\ndomain:tencentvideo.com\ndomain:qcloudcdn.com\ndomain:tencentsuite.com\ndomain:wechatpay.com\ndomain:tenpay.cn\ndomain:qqmusic.com\ndomain:tencentmusic.com\ndomain:kugou.com\ndomain:kuwo.cn\ndomain:douyu.com\ndomain:huya.com\ndomain:sogou.com\ngeosite:tencent"
                 val existing = rules.firstOrNull {
                     it.outbound == -1L && (it.name == "腾讯直连" || it.domains.contains("domain:qq.com"))
                 }
@@ -479,6 +480,7 @@ object ProfileManager {
                 }
                 DataStore.tencentDirectRuleDefaultAdded = true
                 DataStore.tencentDirectRuleV2 = true
+                DataStore.tencentDirectRuleV3 = true
                 rules = SagerDatabase.rulesDao.allRules()
             }
         }

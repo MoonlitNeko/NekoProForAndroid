@@ -38,9 +38,9 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.12"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.12"),
-    ("VERSION_CODE=632", "VERSION_CODE=652"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.13"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.13"),
+    ("VERSION_CODE=632", "VERSION_CODE=653"),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.9"),
 ])
 
@@ -1171,6 +1171,69 @@ patch("app/src/main/res/values/arrays.xml", [
         <item>2</item>
     </string-array>"""),
 ])
+# Split-routing fix: with FakeDNS on, domain traffic arrives as a fake IP
+# (198.18.0.0/15) and is unmapped back to the domain, so ip_cidr / geoip:cn
+# route rules can never match it -- domestic CDN traffic whose hostname is
+# not in geosite:cn (e.g. probe/CDN hostnames CNAME'd to Tencent/ByteDance)
+# fell through to the proxy. Insert a resolve action (via dns-direct, so
+# domestic CDNs resolve to domestic IPs) right before the first IP-based
+# user rule, after domain rules have had their chance. Also make the
+# smart-routing resolve use dns-direct instead of dns-remote (resolving via
+# the proxy returns overseas CDN IPs, so geoip:cn missed there too).
+patch("app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt", [
+    ("""                    route.rules.add(Rule_DefaultOptions().apply {
+                        action = "resolve"
+                        server = "dns-remote"
+                        strategy = genDomainStrategy(true)
+                    })
+                    route.rules.add(geoipRule)""",
+     """                    route.rules.add(Rule_DefaultOptions().apply {
+                        action = "resolve"
+                        server = "dns-direct"
+                        strategy = genDomainStrategy(true)
+                    })
+                    route.rules.add(geoipRule)"""),
+    ("""                    route.rules.add(Rule_DefaultOptions().apply {
+                        action = "resolve"
+                        server = "dns-remote"
+                        strategy = genDomainStrategy(true)
+                    })
+                }
+            }
+
+            route.rules.addAll(0, topRouteRules)""",
+     """                    route.rules.add(Rule_DefaultOptions().apply {
+                        action = "resolve"
+                        server = "dns-direct"
+                        strategy = genDomainStrategy(true)
+                    })
+                }
+            }
+
+            // FakeDNS 下域名流量是假 IP 还原出的域名，geoip/ip_cidr 规则
+            // 永远匹配不上：主机名不在 geosite:cn 里的国内 CDN 流量会漏到
+            // 代理。在第一条 IP 类用户规则前插入 resolve（走 dns-direct，
+            // 国内 CDN 解析出国内 IP），让 geoip:cn 真正生效；域名规则在它
+            // 之前已先行匹配，不受影响。
+            if (useFakeDns && !isSmartRouting && !DataStore.globalMode) {
+                val firstIpRuleIdx = (userRulesStartIndex until route.rules.size).firstOrNull { idx ->
+                    val r = route.rules[idx] as? Rule_DefaultOptions
+                    r != null && r.action == null &&
+                        (!r.ip_cidr.isNullOrEmpty() ||
+                            r.rule_set?.any { it.contains("geoip") } == true)
+                }
+                if (firstIpRuleIdx != null) {
+                    route.rules.add(firstIpRuleIdx, Rule_DefaultOptions().apply {
+                        action = "resolve"
+                        server = "dns-direct"
+                        strategy = genDomainStrategy(true)
+                    })
+                }
+            }
+
+            route.rules.addAll(0, topRouteRules)"""),
+])
+
 patch("app/src/main/res/xml/settings_vpn.xml", [
     ('app:entryValues="@array/int_array_4"',
      'app:entryValues="@array/tun_implementation_values"'),

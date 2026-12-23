@@ -2627,14 +2627,35 @@ fun buildConfig(
                     val geoipRule = route.rules.removeAt(geoipIdx)
                     route.rules.add(Rule_DefaultOptions().apply {
                         action = "resolve"
-                        server = "dns-remote"
+                        server = "dns-direct"
                         strategy = genDomainStrategy(true)
                     })
                     route.rules.add(geoipRule)
                 } else {
                     route.rules.add(Rule_DefaultOptions().apply {
                         action = "resolve"
-                        server = "dns-remote"
+                        server = "dns-direct"
+                        strategy = genDomainStrategy(true)
+                    })
+                }
+            }
+
+            // FakeDNS 下域名流量是假 IP 还原出的域名，geoip/ip_cidr 规则
+            // 永远匹配不上：主机名不在 geosite:cn 里的国内 CDN 流量会漏到
+            // 代理。在第一条 IP 类用户规则前插入 resolve（走 dns-direct，
+            // 国内 CDN 解析出国内 IP），让 geoip:cn 真正生效；域名规则在它
+            // 之前已先行匹配，不受影响。
+            if (useFakeDns && !isSmartRouting && !DataStore.globalMode) {
+                val firstIpRuleIdx = (userRulesStartIndex until route.rules.size).firstOrNull { idx ->
+                    val r = route.rules[idx] as? Rule_DefaultOptions
+                    r != null && r.action == null &&
+                        (!r.ip_cidr.isNullOrEmpty() ||
+                            r.rule_set?.any { it.contains("geoip") } == true)
+                }
+                if (firstIpRuleIdx != null) {
+                    route.rules.add(firstIpRuleIdx, Rule_DefaultOptions().apply {
+                        action = "resolve"
+                        server = "dns-direct"
                         strategy = genDomainStrategy(true)
                     })
                 }

@@ -38,9 +38,9 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.8"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.8"),
-    ("VERSION_CODE=632", "VERSION_CODE=648"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.9"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.9"),
+    ("VERSION_CODE=632", "VERSION_CODE=649"),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.9"),
 ])
 
@@ -169,6 +169,24 @@ patch(PE, [
      "TYPE_BALANCER -> balancerBean = KryoConverters.balancerDeserialize(byteArray)\n            TYPE_TRUSTTUNNEL, TYPE_MASQUE, TYPE_OPENVPN, TYPE_OPENCONNECT, TYPE_IKEV2 -> lxBean = KryoConverters.lxDeserialize(byteArray)"),
     ('TYPE_SNELL -> "Snell"',
      'TYPE_SNELL -> "Snell"\n        TYPE_TRUSTTUNNEL -> "TrustTunnel"\n        TYPE_MASQUE -> "MASQUE"\n        TYPE_OPENVPN -> "OpenVPN"\n        TYPE_OPENCONNECT -> "OpenConnect"\n        TYPE_IKEV2 -> "IKEv2"'),
+    # Node card label: WS/other VLESS shows plain VLESS, XHTTP shows VLESS+XHTTP
+    ("""        TYPE_VMESS -> if (vmessBean!!.isVLESS) {
+            val vmess = vmessBean!!
+            val net = vmess.type?.lowercase()
+            val isXhttp = net == "xhttp" || net == "splithttp"
+            val isReality = vmess.security.equals("reality", ignoreCase = true) || !vmess.realityPubKey.isNullOrBlank()
+            when {
+                isXhttp -> "VLESS + XHTTP"
+                isReality -> "VLESS \u00b7 Reality"
+                else -> "VLESS"
+            }
+        } else "VMess"
+""",
+     """        TYPE_VMESS -> if (vmessBean!!.isVLESS) {
+            val net = vmessBean!!.type?.lowercase()
+            if (net == "xhttp" || net == "splithttp") "VLESS+XHTTP" else "VLESS"
+        } else "VMess"
+"""),
     ('TYPE_SNELL -> snellBean\n            else -> error("Undefined type $type")',
      'TYPE_SNELL -> snellBean\n            TYPE_TRUSTTUNNEL, TYPE_MASQUE, TYPE_OPENVPN, TYPE_OPENCONNECT, TYPE_IKEV2 -> lxBean\n            else -> error("Undefined type $type")'),
     ("is SnellBean -> toUri()",

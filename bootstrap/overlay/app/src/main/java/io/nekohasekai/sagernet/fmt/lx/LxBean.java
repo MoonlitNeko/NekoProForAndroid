@@ -11,7 +11,7 @@ import io.nekohasekai.sagernet.fmt.AbstractBean;
 import io.nekohasekai.sagernet.fmt.KryoConverters;
 
 // Generic bean for sing-box-lx protocols that OwnBox has no native entry for:
-// trusttunnel / masque (outbound), openvpn / openconnect / ikev2 (endpoint).
+// trusttunnel (outbound), masque / openvpn / openconnect / ikev2 (endpoint).
 // One bean class + one DB column, distinguished by `protocol`.
 public class LxBean extends AbstractBean {
 

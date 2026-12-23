@@ -6,7 +6,7 @@ set -euo pipefail
 
 UPSTREAM_REPO="https://github.com/Own716/OwnBoxForAndroid.git"
 UPSTREAM_COMMIT="1afa21cde8e52094c07fc5d0120a5f8361ced676"
-LX_TAG="v1.15.0-lx.1-rc.8"
+LX_TAG="v1.15.0-lx.1-rc.9"
 
 TMP="$(mktemp -d)"
 echo ">> Cloning upstream OwnBox @ $UPSTREAM_COMMIT"
@@ -38,10 +38,10 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.6"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.6"),
-    ("VERSION_CODE=632", "VERSION_CODE=646"),
-    ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.8"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.7"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.7"),
+    ("VERSION_CODE=632", "VERSION_CODE=647"),
+    ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.9"),
 ])
 
 # Core source: Leadaxe/sing-box-lx with submodules
@@ -151,9 +151,9 @@ patch("libcore/box_include.go", [
     ('"github.com/sagernet/sing-box/protocol/http"',
      '"github.com/sagernet/sing-box/protocol/http"\n\t"github.com/sagernet/sing-box/protocol/ikev2"\n\t"github.com/sagernet/sing-box/protocol/masque"\n\t"github.com/sagernet/sing-box/protocol/openconnect"\n\t"github.com/sagernet/sing-box/protocol/openvpn"\n\t"github.com/sagernet/sing-box/protocol/trusttunnel"'),
     ("\tjuicity.RegisterOutbound(registry)",
-     "\tjuicity.RegisterOutbound(registry)\n\ttrusttunnel.RegisterOutbound(registry)\n\tmasque.RegisterOutbound(registry)"),
+     "\tjuicity.RegisterOutbound(registry)\n\ttrusttunnel.RegisterOutbound(registry)"),
     ("\twireguard.RegisterEndpoint(registry)",
-     "\twireguard.RegisterEndpoint(registry)\n\topenvpn.RegisterEndpoint(registry)\n\topenconnect.RegisterEndpoint(registry)\n\tikev2.RegisterEndpoint(registry)"),
+     "\twireguard.RegisterEndpoint(registry)\n\tmasque.RegisterEndpoint(registry)\n\topenvpn.RegisterEndpoint(registry)\n\topenconnect.RegisterEndpoint(registry)\n\tikev2.RegisterEndpoint(registry)"),
 ])
 
 # ProxyEntity: one LxBean column, five types
@@ -232,7 +232,7 @@ patch("app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt", [
     ("import io.nekohasekai.sagernet.fmt.snell.SnellBean",
      "import io.nekohasekai.sagernet.fmt.lx.LxBean\nimport io.nekohasekai.sagernet.fmt.lx.buildSingBoxOutboundLxBean\nimport io.nekohasekai.sagernet.fmt.snell.SnellBean"),
     ('private val ENDPOINT_TYPES = setOf("wireguard")',
-     'private val ENDPOINT_TYPES = setOf("wireguard", "openvpn-client", "openconnect", "ikev2-client")'),
+     'private val ENDPOINT_TYPES = setOf("wireguard", "openvpn-client", "openconnect", "ikev2-client", "masque-client")'),
     ("is SnellBean -> buildSingBoxOutboundSnellBean(bean)",
      "is SnellBean -> buildSingBoxOutboundSnellBean(bean)\n                    is LxBean -> buildSingBoxOutboundLxBean(bean)"),
 ])
@@ -1054,7 +1054,7 @@ NekoPro 是客户端软件，**不内置或销售第三方代理订阅，也不�
 | 项目 | 说明 |
 |:--|:--|
 | 上游基线 | OwnBox 26.12.12（`1afa21c`） |
-| 内核 | sing-box-lx `v1.15.0-lx.1-rc.8`（sing-box 1.15 基线，已启用 XHTTP） |
+| 内核 | sing-box-lx `v1.15.0-lx.1-rc.9`（sing-box 1.15 基线，已启用 XHTTP） |
 | 额外协议 | TrustTunnel、MASQUE（WARP）、OpenVPN、OpenConnect、IKEv2 等（在 OwnBox 能力之上扩展） |
 | 包名 | `com.nekomax.app`（与 OwnBox 的 `com.ownbox.app` 独立，可并存安装） |
 | 版本号 | 自有 **V1.x** 体系（V1.0、V1.1.0.1、V1.1.0.2…），`versionCode` 自 640 起递增，与 OwnBox 版本号无关 |
@@ -1174,7 +1174,7 @@ NekoPro 是客户端软件，**不内置或销售第三方代理订阅，也不�
   ### Highlights
 
   - Upstream base: OwnBox 26.12.12
-  - Core: sing-box-lx `v1.15.0-lx.1-rc.8` with XHTTP enabled
+  - Core: sing-box-lx `v1.15.0-lx.1-rc.9` with XHTTP enabled
   - Extra protocol entries: TrustTunnel, MASQUE (WARP), OpenVPN, OpenConnect, IKEv2
   - Package `com.nekomax.app` — installs side by side with OwnBox
   - Versioning: independent **V1.x** scheme (1.1.0.x increments) (not OwnBox numbers)

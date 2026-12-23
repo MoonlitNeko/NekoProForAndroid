@@ -661,6 +661,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var stunRuleDefaultAdded by profileCacheStore.boolean("stunRuleDefaultAdded")
     var adsRuleDefaultEnabled by profileCacheStore.boolean("adsRuleDefaultEnabled")
     var trackerRuleDefaultAdded by profileCacheStore.boolean("trackerRuleDefaultAdded")
+    var tencentDirectRuleDefaultAdded by profileCacheStore.boolean("tencentDirectRuleDefaultAdded")
 
     // var enableTLSFragment by configurationStore.boolean(Key.ENABLE_TLS_FRAGMENT)
 

@@ -199,6 +199,7 @@ object ProfileManager {
             DataStore.stunRuleDefaultAdded = true
             DataStore.adsRuleDefaultEnabled = true
             DataStore.trackerRuleDefaultAdded = true
+            DataStore.tencentDirectRuleDefaultAdded = true
             createRule(
                 RuleEntity(
                     name = "屏蔽 STUN 端口 3478/5349/19302（WebRTC 防泄露）",
@@ -230,6 +231,14 @@ object ProfileManager {
                     name = "屏蔽跟踪器",
                     domains = "domain:appcenter.ms\ndomain:firebase.io\ndomain:crashlytics.com\ndomain:google-analytics.com\ndomain:googletagmanager.com\ndomain:app-measurement.com\ndomain:doubleclick.net\ndomain:appsflyer.com\ndomain:adjust.com\ndomain:branch.io\ndomain:sentry.io\ndomain:bugsnag.com\ndomain:mixpanel.com\ndomain:amplitude.com\ndomain:segment.io\ndomain:hotjar.com\ndomain:clarity.ms\nfull:connect.facebook.net",
                     outbound = -2,
+                    enabled = true
+                )
+            )
+            createRule(
+                RuleEntity(
+                    name = "腾讯直连",
+                    domains = "domain:qq.com\ndomain:tencent.com\ndomain:wechat.com\ndomain:weixin.com\ndomain:qcloud.com\ndomain:myqcloud.com\ndomain:tencent-cloud.com\ndomain:gtimg.com\ndomain:qpic.cn\ndomain:qlogo.cn\ndomain:idqqimg.com\ndomain:tenpay.com\ndomain:qqmail.com\ndomain:weiyun.com\ndomain:myapp.com\ndomain:smtcdns.net",
+                    outbound = -1,
                     enabled = true
                 )
             )
@@ -428,6 +437,46 @@ object ProfileManager {
                     )
                 }
                 DataStore.trackerRuleDefaultAdded = true
+                rules = SagerDatabase.rulesDao.allRules()
+            }
+            if (!DataStore.tencentDirectRuleDefaultAdded) {
+                val tencentDomains = "domain:qq.com\ndomain:tencent.com\ndomain:wechat.com\ndomain:weixin.com\ndomain:qcloud.com\ndomain:myqcloud.com\ndomain:tencent-cloud.com\ndomain:gtimg.com\ndomain:qpic.cn\ndomain:qlogo.cn\ndomain:idqqimg.com\ndomain:tenpay.com\ndomain:qqmail.com\ndomain:weiyun.com\ndomain:myapp.com\ndomain:smtcdns.net"
+                val existing = rules.firstOrNull {
+                    it.outbound == -1L && it.domains.contains("domain:qq.com")
+                }
+                if (existing != null) {
+                    val merged = (existing.domains.split("\n") + tencentDomains.split("\n"))
+                        .map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                    existing.domains = merged.joinToString("\n")
+                    existing.enabled = true
+                    SagerDatabase.rulesDao.updateRule(existing)
+                } else {
+                    val tencentRule = RuleEntity(
+                        name = "腾讯直连",
+                        domains = tencentDomains,
+                        outbound = -1,
+                        enabled = true,
+                        userOrder = (rules.maxOfOrNull { it.userOrder } ?: 0L) + 1
+                    )
+                    tencentRule.id = SagerDatabase.rulesDao.createRule(tencentRule)
+                    val ordered = SagerDatabase.rulesDao.allRules().toMutableList()
+                    ordered.removeAll { it.id == tencentRule.id }
+                    val knownBlockIndex = ordered.indexOfLast {
+                        it.outbound == -2L && (it.port.contains("3478") ||
+                            it.ruleset.contains("category-ads-all") ||
+                            it.domains.contains("appcenter.ms"))
+                    }
+                    val insertAt = if (knownBlockIndex >= 0) knownBlockIndex + 1 else 0
+                    ordered.add(insertAt, tencentRule)
+                    ordered.forEachIndexed { index, rule ->
+                        val newOrder = (index + 1).toLong()
+                        if (rule.userOrder != newOrder) {
+                            rule.userOrder = newOrder
+                            SagerDatabase.rulesDao.updateRule(rule)
+                        }
+                    }
+                }
+                DataStore.tencentDirectRuleDefaultAdded = true
                 rules = SagerDatabase.rulesDao.allRules()
             }
         }

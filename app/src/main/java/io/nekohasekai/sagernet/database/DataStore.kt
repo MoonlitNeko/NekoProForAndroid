@@ -661,6 +661,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var tencentDirectRuleV2 by profileCacheStore.boolean("tencentDirectRuleV2")
     var tencentDirectRuleV3 by profileCacheStore.boolean("tencentDirectRuleV3")
     var tencentDirectRuleV4 by profileCacheStore.boolean("tencentDirectRuleV4")
+    var tencentDirectRuleV5 by profileCacheStore.boolean("tencentDirectRuleV5")
 
     // var enableTLSFragment by configurationStore.boolean(Key.ENABLE_TLS_FRAGMENT)
 

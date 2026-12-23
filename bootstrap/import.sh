@@ -38,9 +38,9 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.14"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.14"),
-    ("VERSION_CODE=632", "VERSION_CODE=654"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.15"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.15"),
+    ("VERSION_CODE=632", "VERSION_CODE=655"),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.9"),
 ])
 
@@ -807,7 +807,8 @@ patch("app/src/main/java/io/nekohasekai/sagernet/database/DataStore.kt", [
      '    var tencentDirectRuleDefaultAdded by profileCacheStore.boolean("tencentDirectRuleDefaultAdded")\n'
      '    var tencentDirectRuleV2 by profileCacheStore.boolean("tencentDirectRuleV2")\n'
      '    var tencentDirectRuleV3 by profileCacheStore.boolean("tencentDirectRuleV3")\n'
-     '    var tencentDirectRuleV4 by profileCacheStore.boolean("tencentDirectRuleV4")'),
+     '    var tencentDirectRuleV4 by profileCacheStore.boolean("tencentDirectRuleV4")\n'
+     '    var tencentDirectRuleV5 by profileCacheStore.boolean("tencentDirectRuleV5")'),
 ])
 
 # Default route rule: block STUN (UDP 3478/5349/19302) first, before domestic direct,
@@ -826,6 +827,7 @@ patch("app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt", [
             DataStore.tencentDirectRuleV2 = true
             DataStore.tencentDirectRuleV3 = true
             DataStore.tencentDirectRuleV4 = true
+            DataStore.tencentDirectRuleV5 = true
             createRule(
                 RuleEntity(
                     name = "屏蔽 STUN 端口 3478/5349/19302（WebRTC 防泄露）",
@@ -1018,7 +1020,7 @@ patch("app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt", [
             createRule(
                 RuleEntity(
                     name = "腾讯直连",
-                    domains = "domain:qq.com\\ndomain:tencent.com\\ndomain:wechat.com\\ndomain:weixin.com\\ndomain:qcloud.com\\ndomain:myqcloud.com\\ndomain:tencent-cloud.com\\ndomain:tencent-cloud.net\\ndomain:gtimg.com\\ndomain:qpic.cn\\ndomain:qlogo.cn\\ndomain:idqqimg.com\\ndomain:tenpay.com\\ndomain:qqmail.com\\ndomain:weiyun.com\\ndomain:myapp.com\\ndomain:smtcdns.net\\ndomain:tencentcloud.com\\ndomain:qq.cn\\ndomain:tencentvideo.com\\ndomain:qcloudcdn.com\\ndomain:tencentsuite.com\\ndomain:wechatpay.com\\ndomain:tenpay.cn\\ndomain:qqmusic.com\\ndomain:tencentmusic.com\\ndomain:kugou.com\\ndomain:kuwo.cn\\ndomain:douyu.com\\ndomain:huya.com\\ndomain:sogou.com\\ndomain:qzone.com\\ndomain:pengyou.com\\ndomain:foxmail.com\\ndomain:imqq.com\\ndomain:servicewechat.com\\ndomain:wxgateway.com\\ndomain:wxcloudrun.com\\ndomain:wxlivecdn.com\\ndomain:qlivecdn.com\\ndomain:gtimg.cn\\ndomain:acimg.cn\\ndomain:apcdns.net\\ndomain:url.cn\\ndomain:mmbizurl.cn\\ndomain:weishi.com\\ndomain:tencent.cn\\ndomain:tencent.net\\ndomain:wechatpay.cn\\ndomain:qq.com.cn\\ndomain:tencent.com.cn\\ndomain:cdntip.com\\ndomain:cdntips.com\\ndomain:cdntips.net\\ndomain:tencdns.net\\ndomain:tencentcdn.com\\ndomain:qcloudimg.com\\ndomain:qcloudcos.com\\ndomain:qcloudcos.cn\\ndomain:tencentcos.com\\ndomain:tencentcos.cn\\ndomain:apdcdn.com\\ndomain:apdcdn.net\\ndomain:smtcdns.com\\ndomain:tcdnlive.com\\ndomain:tcdnvod.com\\ndomain:tlivecdn.com\\ndomain:txlivecdn.com\\ndomain:dcloudlive.com\\ndomain:dcloudvod.com\\ndomain:cloudbase.cn\\ndomain:cloudbase.net\\ndomain:tcloudbase.com\\ndomain:my-qcloud.com\\ndomain:qcloudapps.com\\ndomain:tencentcloudapi.com\\ndomain:tencentyun.com\\ndomain:dnspod.cn\\ndomain:dnspod.com\\ndomain:wegame.com\\ndomain:wegame.com.cn\\ndomain:gtgres.com\\ndomain:gcloudsdk.com\\ndomain:gcloudcs.com\\ndomain:timibase.com\\ndomain:qqgameapp.com\\ndomain:yximg.cn\\ndomain:codm.com\\ndomain:midasbuy.com\\ndomain:gameloop.com\\ndomain:yuewen.com\\ndomain:qidian.com\\ndomain:onexmail.com\\ndomain:tapd.cn\\ngeosite:tencent",
+                    domains = "domain:qq.com\\ndomain:tencent.com\\ndomain:wechat.com\\ndomain:weixin.com\\ndomain:qcloud.com\\ndomain:myqcloud.com\\ndomain:tencent-cloud.com\\ndomain:tencent-cloud.net\\ndomain:gtimg.com\\ndomain:qpic.cn\\ndomain:qlogo.cn\\ndomain:idqqimg.com\\ndomain:tenpay.com\\ndomain:qqmail.com\\ndomain:weiyun.com\\ndomain:myapp.com\\ndomain:smtcdns.net\\ndomain:tencentcloud.com\\ndomain:qq.cn\\ndomain:tencentvideo.com\\ndomain:qcloudcdn.com\\ndomain:tencentsuite.com\\ndomain:wechatpay.com\\ndomain:tenpay.cn\\ndomain:qqmusic.com\\ndomain:tencentmusic.com\\ndomain:kugou.com\\ndomain:kuwo.cn\\ndomain:douyu.com\\ndomain:huya.com\\ndomain:sogou.com\\ndomain:qzone.com\\ndomain:pengyou.com\\ndomain:foxmail.com\\ndomain:imqq.com\\ndomain:servicewechat.com\\ndomain:wxgateway.com\\ndomain:wxcloudrun.com\\ndomain:wxlivecdn.com\\ndomain:qlivecdn.com\\ndomain:gtimg.cn\\ndomain:acimg.cn\\ndomain:apcdns.net\\ndomain:url.cn\\ndomain:mmbizurl.cn\\ndomain:weishi.com\\ndomain:tencent.cn\\ndomain:tencent.net\\ndomain:wechatpay.cn\\ndomain:qq.com.cn\\ndomain:tencent.com.cn\\ndomain:cdntip.com\\ndomain:cdntips.com\\ndomain:cdntips.net\\ndomain:tencdns.net\\ndomain:tencentcdn.com\\ndomain:qcloudimg.com\\ndomain:qcloudcos.com\\ndomain:qcloudcos.cn\\ndomain:tencentcos.com\\ndomain:tencentcos.cn\\ndomain:apdcdn.com\\ndomain:apdcdn.net\\ndomain:smtcdns.com\\ndomain:tcdnlive.com\\ndomain:tcdnvod.com\\ndomain:tlivecdn.com\\ndomain:txlivecdn.com\\ndomain:dcloudlive.com\\ndomain:dcloudvod.com\\ndomain:cloudbase.cn\\ndomain:cloudbase.net\\ndomain:tcloudbase.com\\ndomain:my-qcloud.com\\ndomain:qcloudapps.com\\ndomain:tencentcloudapi.com\\ndomain:tencentyun.com\\ndomain:dnspod.cn\\ndomain:dnspod.com\\ndomain:wegame.com\\ndomain:wegame.com.cn\\ndomain:gtgres.com\\ndomain:gcloudsdk.com\\ndomain:gcloudcs.com\\ndomain:timibase.com\\ndomain:qqgameapp.com\\ndomain:yximg.cn\\ndomain:codm.com\\ndomain:midasbuy.com\\ndomain:gameloop.com\\ndomain:yuewen.com\\ndomain:qidian.com\\ndomain:onexmail.com\\ndomain:tapd.cn\\ndomain:tencentcs.com\\ndomain:apigwtencent.com\\ndomain:edgeone.app\\ndomain:dnsv1.com\\ngeosite:tencent",
                     outbound = -1,
                     enabled = true
                 )
@@ -1033,8 +1035,8 @@ patch("app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt", [
      """                DataStore.trackerRuleDefaultAdded = true
                 rules = SagerDatabase.rulesDao.allRules()
             }
-            if (!DataStore.tencentDirectRuleV4) {
-                val tencentDomains = "domain:qq.com\\ndomain:tencent.com\\ndomain:wechat.com\\ndomain:weixin.com\\ndomain:qcloud.com\\ndomain:myqcloud.com\\ndomain:tencent-cloud.com\\ndomain:tencent-cloud.net\\ndomain:gtimg.com\\ndomain:qpic.cn\\ndomain:qlogo.cn\\ndomain:idqqimg.com\\ndomain:tenpay.com\\ndomain:qqmail.com\\ndomain:weiyun.com\\ndomain:myapp.com\\ndomain:smtcdns.net\\ndomain:tencentcloud.com\\ndomain:qq.cn\\ndomain:tencentvideo.com\\ndomain:qcloudcdn.com\\ndomain:tencentsuite.com\\ndomain:wechatpay.com\\ndomain:tenpay.cn\\ndomain:qqmusic.com\\ndomain:tencentmusic.com\\ndomain:kugou.com\\ndomain:kuwo.cn\\ndomain:douyu.com\\ndomain:huya.com\\ndomain:sogou.com\\ndomain:qzone.com\\ndomain:pengyou.com\\ndomain:foxmail.com\\ndomain:imqq.com\\ndomain:servicewechat.com\\ndomain:wxgateway.com\\ndomain:wxcloudrun.com\\ndomain:wxlivecdn.com\\ndomain:qlivecdn.com\\ndomain:gtimg.cn\\ndomain:acimg.cn\\ndomain:apcdns.net\\ndomain:url.cn\\ndomain:mmbizurl.cn\\ndomain:weishi.com\\ndomain:tencent.cn\\ndomain:tencent.net\\ndomain:wechatpay.cn\\ndomain:qq.com.cn\\ndomain:tencent.com.cn\\ndomain:cdntip.com\\ndomain:cdntips.com\\ndomain:cdntips.net\\ndomain:tencdns.net\\ndomain:tencentcdn.com\\ndomain:qcloudimg.com\\ndomain:qcloudcos.com\\ndomain:qcloudcos.cn\\ndomain:tencentcos.com\\ndomain:tencentcos.cn\\ndomain:apdcdn.com\\ndomain:apdcdn.net\\ndomain:smtcdns.com\\ndomain:tcdnlive.com\\ndomain:tcdnvod.com\\ndomain:tlivecdn.com\\ndomain:txlivecdn.com\\ndomain:dcloudlive.com\\ndomain:dcloudvod.com\\ndomain:cloudbase.cn\\ndomain:cloudbase.net\\ndomain:tcloudbase.com\\ndomain:my-qcloud.com\\ndomain:qcloudapps.com\\ndomain:tencentcloudapi.com\\ndomain:tencentyun.com\\ndomain:dnspod.cn\\ndomain:dnspod.com\\ndomain:wegame.com\\ndomain:wegame.com.cn\\ndomain:gtgres.com\\ndomain:gcloudsdk.com\\ndomain:gcloudcs.com\\ndomain:timibase.com\\ndomain:qqgameapp.com\\ndomain:yximg.cn\\ndomain:codm.com\\ndomain:midasbuy.com\\ndomain:gameloop.com\\ndomain:yuewen.com\\ndomain:qidian.com\\ndomain:onexmail.com\\ndomain:tapd.cn\\ngeosite:tencent"
+            if (!DataStore.tencentDirectRuleV5) {
+                val tencentDomains = "domain:qq.com\\ndomain:tencent.com\\ndomain:wechat.com\\ndomain:weixin.com\\ndomain:qcloud.com\\ndomain:myqcloud.com\\ndomain:tencent-cloud.com\\ndomain:tencent-cloud.net\\ndomain:gtimg.com\\ndomain:qpic.cn\\ndomain:qlogo.cn\\ndomain:idqqimg.com\\ndomain:tenpay.com\\ndomain:qqmail.com\\ndomain:weiyun.com\\ndomain:myapp.com\\ndomain:smtcdns.net\\ndomain:tencentcloud.com\\ndomain:qq.cn\\ndomain:tencentvideo.com\\ndomain:qcloudcdn.com\\ndomain:tencentsuite.com\\ndomain:wechatpay.com\\ndomain:tenpay.cn\\ndomain:qqmusic.com\\ndomain:tencentmusic.com\\ndomain:kugou.com\\ndomain:kuwo.cn\\ndomain:douyu.com\\ndomain:huya.com\\ndomain:sogou.com\\ndomain:qzone.com\\ndomain:pengyou.com\\ndomain:foxmail.com\\ndomain:imqq.com\\ndomain:servicewechat.com\\ndomain:wxgateway.com\\ndomain:wxcloudrun.com\\ndomain:wxlivecdn.com\\ndomain:qlivecdn.com\\ndomain:gtimg.cn\\ndomain:acimg.cn\\ndomain:apcdns.net\\ndomain:url.cn\\ndomain:mmbizurl.cn\\ndomain:weishi.com\\ndomain:tencent.cn\\ndomain:tencent.net\\ndomain:wechatpay.cn\\ndomain:qq.com.cn\\ndomain:tencent.com.cn\\ndomain:cdntip.com\\ndomain:cdntips.com\\ndomain:cdntips.net\\ndomain:tencdns.net\\ndomain:tencentcdn.com\\ndomain:qcloudimg.com\\ndomain:qcloudcos.com\\ndomain:qcloudcos.cn\\ndomain:tencentcos.com\\ndomain:tencentcos.cn\\ndomain:apdcdn.com\\ndomain:apdcdn.net\\ndomain:smtcdns.com\\ndomain:tcdnlive.com\\ndomain:tcdnvod.com\\ndomain:tlivecdn.com\\ndomain:txlivecdn.com\\ndomain:dcloudlive.com\\ndomain:dcloudvod.com\\ndomain:cloudbase.cn\\ndomain:cloudbase.net\\ndomain:tcloudbase.com\\ndomain:my-qcloud.com\\ndomain:qcloudapps.com\\ndomain:tencentcloudapi.com\\ndomain:tencentyun.com\\ndomain:dnspod.cn\\ndomain:dnspod.com\\ndomain:wegame.com\\ndomain:wegame.com.cn\\ndomain:gtgres.com\\ndomain:gcloudsdk.com\\ndomain:gcloudcs.com\\ndomain:timibase.com\\ndomain:qqgameapp.com\\ndomain:yximg.cn\\ndomain:codm.com\\ndomain:midasbuy.com\\ndomain:gameloop.com\\ndomain:yuewen.com\\ndomain:qidian.com\\ndomain:onexmail.com\\ndomain:tapd.cn\\ndomain:tencentcs.com\\ndomain:apigwtencent.com\\ndomain:edgeone.app\\ndomain:dnsv1.com\\ngeosite:tencent"
                 val existing = rules.firstOrNull {
                     it.outbound == -1L && (it.name == "腾讯直连" || it.domains.contains("domain:qq.com"))
                 }
@@ -1074,6 +1076,7 @@ patch("app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt", [
                 DataStore.tencentDirectRuleV2 = true
                 DataStore.tencentDirectRuleV3 = true
                 DataStore.tencentDirectRuleV4 = true
+                DataStore.tencentDirectRuleV5 = true
                 rules = SagerDatabase.rulesDao.allRules()
             }
         }
@@ -1216,52 +1219,77 @@ patch("app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt", [
             // 国内 CDN 解析出国内 IP），让 geoip:cn 真正生效；域名规则在它
             // 之前已先行匹配，不受影响。
             if (!DataStore.globalMode) {
+                // 腾讯云函数/API 网关/EdgeOne 类域名后缀直连：探针类
+                // 服务常挂在 *.tencentcs.com / *.apigw.tencentcs.com 这类
+                // 腾讯基础设施域名下，域名本身不在 geosite:cn 里，会被
+                // 后面的代理域名规则或 final 抢走。放在用户规则最前面
+                // （屏蔽类 reject 规则在 topRouteRules 里，仍优先于它，
+                // STUN 屏蔽不受影响），DNS 也走 dns-direct 国内解析。
+                val tencentInfraSuffixes = listOf(
+                    "tencentcs.com", "apigwtencent.com", "edgeone.app", "dnsv1.com"
+                )
+                route.rules.add(userRulesStartIndex, Rule_DefaultOptions().apply {
+                    domain_suffix = tencentInfraSuffixes
+                    outbound = TAG_DIRECT
+                })
+                dns.rules.add(0, DNSRule_DefaultOptions().apply {
+                    domain_suffix = tencentInfraSuffixes
+                    server = "dns-direct"
+                })
                 val firstIpRuleIdx = (userRulesStartIndex until route.rules.size).firstOrNull { idx ->
                     val r = route.rules[idx] as? Rule_DefaultOptions
                     r != null && r.action == null &&
                         (!r.ip_cidr.isNullOrEmpty() ||
-                            r.rule_set?.any { it.contains("geoip") } == true)
+                            r.rule_set?.any { it.contains("geoip") } == true ||
+                            // 无域名/IP/应用选择器的代理兜底规则：腾讯直连
+                            // 必须排在它前面，否则永远轮不到
+                            (r.outbound != null && r.outbound != TAG_DIRECT &&
+                                r.outbound != TAG_BYPASS && r.domain.isNullOrEmpty() &&
+                                r.domain_suffix.isNullOrEmpty() &&
+                                r.domain_keyword.isNullOrEmpty() &&
+                                r.domain_regex.isNullOrEmpty() &&
+                                r.rule_set.isNullOrEmpty() &&
+                                r.package_name.isNullOrEmpty() &&
+                                r.network.isNullOrEmpty() && r.port.isNullOrEmpty()))
                 }
                 val insertIdx = firstIpRuleIdx ?: route.rules.size
                 // 腾讯 ASN 直连：腾讯 CDN 会把海外调度 IP 给国内解析器，
                 // geoip:cn 按国家判不出来（探针显示新加坡就是这个），但
-                // 目标 IP 仍属腾讯 ASN（AS45090/AS132203/AS133478/
-                // AS137876）。按 ASN 前缀直连，不依赖域名名单和国家分类。
-                // 前缀快照来自 itsokto/cloud-geoip（BGP 公告数据，
-                // 2026-12-23），内嵌避免远程规则集下载失败拖垮启动。
+                // 目标 IP 仍属腾讯网络。上一版用 BGP 公告快照（262 条）
+                // 漏了腾讯海外 ACE（AS139341，EdgeOne/WeChat CDN）的
+                // 大量 /24 公告和整段分配里的空缺（如 43.152.128-
+                // 43.152.223），探针目标落在空缺里就仍走代理。这一版
+                // 按整段分配覆盖：43.128.0.0/13、43.152.0.0/13、
+                // 43.160.0.0/12（ACEVILLE/Tencent Cloud，合并后
+                // 43.128.0.0/12 + 43.152.0.0/13 + 43.160.0.0/12）与
+                // 原有快照合并去重，IPv6 补整段 240d:c000::/24
+                // （ACEVILLE 分配，含 AS139341 的 240d:c010::/48 群），
+                // 保留 2402:4e00::/32。副作用：这些整段基本都是腾讯云/
+                // 腾讯 CDN，海外腾讯云站点也会直连、不走代理。
+                // 内嵌避免远程规则集下载失败拖垮启动。
                 route.rules.add(insertIdx, Rule_DefaultOptions().apply {
                     ip_cidr = listOf(
-                        "1.12.0.0/14", "1.116.0.0/15", "1.201.184.0/22", "1.201.188.0/23", "42.187.128.0/17",
-                        "42.192.0.0/15", "42.194.128.0/17", "43.128.0.0/17", "43.128.128.0/19",
-                        "43.128.192.0/18", "43.129.0.0/16", "43.130.0.0/17", "43.130.128.0/18",
-                        "43.130.224.0/19", "43.131.0.0/18", "43.131.224.0/19", "43.132.0.0/18",
-                        "43.132.96.0/19", "43.132.128.0/17", "43.133.0.0/16", "43.134.0.0/16",
-                        "43.135.0.0/17", "43.135.128.0/18", "43.135.192.0/19", "43.136.0.0/13",
-                        "43.144.0.0/15", "43.152.64.0/24", "43.152.66.0/23", "43.152.68.0/22",
-                        "43.152.72.0/21", "43.152.80.0/21", "43.152.88.0/22", "43.152.94.0/23",
-                        "43.152.96.0/19", "43.152.224.0/19", "43.153.0.0/16", "43.154.0.0/15",
-                        "43.156.0.0/15", "43.158.0.0/17", "43.159.0.0/18", "43.159.128.0/17",
-                        "43.160.0.0/17", "43.160.128.0/19", "43.160.160.0/20", "43.160.192.0/18",
-                        "43.161.0.0/18", "43.161.128.0/17", "43.162.0.0/15", "43.164.0.0/14",
-                        "43.171.128.0/18", "43.171.224.0/19", "43.172.0.0/17", "43.172.128.0/18",
-                        "43.172.192.0/19", "43.173.0.0/16", "43.176.0.0/14", "43.180.0.0/16",
-                        "43.242.252.0/22", "43.247.196.0/22", "45.40.192.0/18", "49.51.32.0/20",
-                        "49.51.48.0/22", "49.51.52.0/23", "49.51.64.0/20", "49.51.80.0/21", "49.51.128.0/18",
-                        "49.51.192.0/19", "49.51.224.0/23", "49.51.228.0/22", "49.51.232.0/21",
-                        "49.51.240.0/20", "49.232.0.0/14", "58.87.64.0/18", "62.234.0.0/16", "81.68.0.0/14",
-                        "82.156.0.0/15", "94.191.0.0/17", "101.32.0.0/18", "101.32.64.0/20",
-                        "101.32.94.0/23", "101.32.96.0/19", "101.32.128.0/18", "101.32.192.0/19",
-                        "101.32.224.0/22", "101.32.238.0/23", "101.32.240.0/20", "101.33.17.0/24",
-                        "101.33.32.0/21", "101.33.41.0/24", "101.33.42.0/23", "101.33.44.0/22",
-                        "101.33.48.0/21", "101.33.56.0/22", "101.33.64.0/18", "101.33.128.0/17",
-                        "101.34.0.0/15", "101.42.0.0/15", "103.7.28.0/22", "103.38.116.0/22",
-                        "103.95.224.0/22", "103.116.50.0/23", "103.205.121.0/24", "103.205.122.0/23",
-                        "103.238.16.0/22", "103.242.1.0/24", "106.52.0.0/14", "109.244.0.0/16",
-                        "110.40.128.0/17", "110.42.128.0/17", "111.229.0.0/16", "111.230.0.0/15",
-                        "114.117.0.0/16", "114.132.0.0/16", "115.159.0.0/16", "118.24.0.0/15",
-                        "118.89.0.0/16", "118.126.64.0/18", "118.195.128.0/17", "119.27.160.0/19",
-                        "119.28.0.0/17", "119.28.128.0/18", "119.28.192.0/19", "119.28.224.0/20",
-                        "119.29.0.0/16", "119.45.0.0/16", "119.91.0.0/16", "120.53.0.0/16", "121.4.0.0/15",
+                        "1.12.0.0/14", "1.116.0.0/15", "1.201.184.0/22", "1.201.188.0/23",
+                        "42.187.128.0/17", "42.192.0.0/15", "42.194.128.0/17", "43.128.0.0/12",
+                        "43.144.0.0/15", "43.152.0.0/13", "43.160.0.0/12", "43.176.0.0/14",
+                        "43.180.0.0/16", "43.242.252.0/22", "43.247.196.0/22", "45.40.192.0/18",
+                        "49.51.32.0/20", "49.51.48.0/22", "49.51.52.0/23", "49.51.64.0/20",
+                        "49.51.80.0/21", "49.51.128.0/18", "49.51.192.0/19", "49.51.224.0/23",
+                        "49.51.228.0/22", "49.51.232.0/21", "49.51.240.0/20", "49.232.0.0/14",
+                        "58.87.64.0/18", "62.234.0.0/16", "81.68.0.0/14", "82.156.0.0/15",
+                        "94.191.0.0/17", "101.32.0.0/18", "101.32.64.0/20", "101.32.94.0/23",
+                        "101.32.96.0/19", "101.32.128.0/18", "101.32.192.0/19", "101.32.224.0/22",
+                        "101.32.238.0/23", "101.32.240.0/20", "101.33.17.0/24", "101.33.32.0/21",
+                        "101.33.41.0/24", "101.33.42.0/23", "101.33.44.0/22", "101.33.48.0/21",
+                        "101.33.56.0/22", "101.33.64.0/18", "101.33.128.0/17", "101.34.0.0/15",
+                        "101.42.0.0/15", "103.7.28.0/22", "103.38.116.0/22", "103.95.224.0/22",
+                        "103.116.50.0/23", "103.205.121.0/24", "103.205.122.0/23", "103.238.16.0/22",
+                        "103.242.1.0/24", "106.52.0.0/14", "109.244.0.0/16", "110.40.128.0/17",
+                        "110.42.128.0/17", "111.229.0.0/16", "111.230.0.0/15", "114.117.0.0/16",
+                        "114.132.0.0/16", "115.159.0.0/16", "118.24.0.0/15", "118.89.0.0/16",
+                        "118.126.64.0/18", "118.195.128.0/17", "119.27.160.0/19", "119.28.0.0/17",
+                        "119.28.128.0/18", "119.28.192.0/19", "119.28.224.0/20", "119.29.0.0/16",
+                        "119.45.0.0/16", "119.91.0.0/16", "120.53.0.0/16", "121.4.0.0/15",
                         "121.51.0.0/16", "122.51.0.0/16", "122.152.192.0/18", "123.206.0.0/15",
                         "124.156.96.0/19", "124.156.128.0/17", "124.220.0.0/14", "128.108.0.0/16",
                         "129.28.0.0/16", "129.204.0.0/16", "129.211.0.0/16", "129.226.0.0/20",
@@ -1290,23 +1318,22 @@ patch("app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt", [
                         "203.205.220.0/22", "203.205.224.0/24", "203.205.232.0/21", "203.205.248.0/21",
                         "210.73.160.0/19", "210.171.232.0/21", "210.180.74.0/23", "211.56.92.0/22",
                         "211.152.148.0/23", "211.159.128.0/17", "212.64.0.0/17", "212.129.128.0/17",
-                        "2001:df5:4500::/48", "2402:4e00::/32", "240d:c000:1000::/36", "240d:c000:2000::/35",
-                        "240d:c000:6000::/36", "240d:c000:7000::/44", "240d:c000:f000::/44",
-                        "240d:c000:f020::/43", "240d:c000:f040::/42", "240d:c000:f0c0::/42",
-                        "240d:c000:f1c0::/43", "240d:c000:f1e0::/47", "240d:c000:f1e3::/48",
-                        "240d:c000:f1e4::/47", "240d:c000:f1e6::/48", "240d:c000:f1ef::/48",
-                        "240d:c000:f1f0::/44", "240d:c000:f3f0::/44", "240d:c010:20::/44",
-                        "240d:c010:58::/48", "240d:c010:5c::/48", "240d:c040::/43"
+                        "2001:df5:4500::/48", "2402:4e00::/32", "240d:c000::/24"
                     )
                     outbound = TAG_DIRECT
                 })
-                if (useFakeDns || isSmartRouting) {
-                    route.rules.add(insertIdx, Rule_DefaultOptions().apply {
-                        action = "resolve"
-                        server = "dns-direct"
-                        strategy = genDomainStrategy(true)
-                    })
-                }
+                // resolve 无条件插入（不再只限 FakeDNS/智能分流）：
+                // 域名流量先经 dns-direct 解析出真实 IP，紧接着的腾讯
+                // ASN 规则和后面的 geoip 规则才能匹配；纯 IP 流量无
+                // 域名，resolve 自动跳过。策略跟随 IPv6 模式
+                // （genDomainStrategy：禁用 v6 时 ipv4_only、启用时
+                // prefer_ipv4 双栈、优先 v6 时 prefer_ipv6），不会把
+                // IPv6 目标漏掉（禁用 v6 时 v6 本就被顶层规则拒绝）。
+                route.rules.add(insertIdx, Rule_DefaultOptions().apply {
+                    action = "resolve"
+                    server = "dns-direct"
+                    strategy = genDomainStrategy(true)
+                })
             }
 
             route.rules.addAll(0, topRouteRules)"""),

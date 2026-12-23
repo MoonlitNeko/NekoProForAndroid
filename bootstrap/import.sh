@@ -38,9 +38,9 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.11"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.11"),
-    ("VERSION_CODE=632", "VERSION_CODE=651"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.12"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.12"),
+    ("VERSION_CODE=632", "VERSION_CODE=652"),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.9"),
 ])
 
@@ -61,7 +61,7 @@ patch("buildScript/lib/core/get_source.sh", [
 # Enable XHTTP + lx extra protocols (TrustTunnel/MASQUE/OpenVPN/OpenConnect/IKEv2)
 patch("libcore/build.sh", [
     ("-tags='with_conntrack,with_quic,with_wireguard,with_utls,with_clash_api'",
-     "-tags='with_conntrack,with_quic,with_wireguard,with_utls,with_clash_api,with_xhttp,with_trusttunnel,with_openvpn,with_openconnect,with_ikev2'"),
+     "-tags='with_conntrack,with_quic,with_wireguard,with_utls,with_clash_api,with_gvisor,with_xhttp,with_trusttunnel,with_openvpn,with_openconnect,with_ikev2'"),
 ])
 
 # lx carries forked deps as submodules; its go.mod replaces are ignored when
@@ -1122,11 +1122,11 @@ patch("libcore/protocol/vless/outbound.go", [
 
 
 # TUN implementation adjustable: OwnBox hard-disables the preference and
-# forces Sing-Tun in DataStore + config (stack=null). Unlock it with the two
-# stacks the lx core actually ships: Sing-Tun ("go", default, unchanged
-# behaviour) and System ("system"). gVisor/Mixed need with_gvisor, which the
-# lx 1.15 line dropped; the core silently falls back to Sing-Tun for them,
-# so they are not offered as fake options.
+# forces Sing-Tun in DataStore + config (stack=null). Unlock all four
+# stacks: Sing-Tun (default, unchanged behaviour), gVisor, System, Mixed.
+# gVisor/Mixed are real: libcore is built with with_gvisor (sing-tun
+# submodule stack_gvisor.go / stack_mixed.go), otherwise the core would
+# silently fall back to Sing-Tun for them.
 patch("app/src/main/java/io/nekohasekai/sagernet/database/DataStore.kt", [
     ("""    var tunImplementation: Int
         get() = TunImplementation.SING_TUN
@@ -1153,12 +1153,16 @@ patch("app/src/main/res/values/arrays.xml", [
     </string-array>""",
      """    <string-array name="tun_implementation">
         <item>Sing-Tun (官方最新原生协议栈 / 推荐)</item>
+        <item>gVisor</item>
         <item>System (系统协议栈)</item>
+        <item>Mixed (混合协议栈)</item>
     </string-array>
 
     <string-array name="tun_implementation_values">
         <item>3</item>
+        <item>0</item>
         <item>1</item>
+        <item>2</item>
     </string-array>"""),
 ])
 patch("app/src/main/res/xml/settings_vpn.xml", [
@@ -1169,9 +1173,13 @@ patch("app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt", [
     ("""                // sing-box 1.15 官方全面废弃 stack 字段，底层统一采用高性能原生 sing-tun 协议栈
                 stack = null""",
      """                // TUN 实现可调：Sing-Tun 默认不写 stack（内核原生协议栈，
-                // 与旧版行为一致）；System 写 stack=system，重启 VPN 生效。
+                // 与旧版行为一致）；gVisor/System/Mixed 分别写
+                // stack=gvisor/system/mixed（内核带 with_gvisor 编译），
+                // 切换后重启 VPN 生效。
                 stack = when (DataStore.tunImplementation) {
+                    io.nekohasekai.sagernet.TunImplementation.GVISOR -> "gvisor"
                     io.nekohasekai.sagernet.TunImplementation.SYSTEM -> "system"
+                    io.nekohasekai.sagernet.TunImplementation.MIXED -> "mixed"
                     else -> null
                 }"""),
 ])

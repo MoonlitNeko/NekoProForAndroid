@@ -38,9 +38,9 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.9"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.9"),
-    ("VERSION_CODE=632", "VERSION_CODE=649"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.10"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.10"),
+    ("VERSION_CODE=632", "VERSION_CODE=650"),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.9"),
 ])
 
@@ -804,7 +804,8 @@ patch("app/src/main/java/io/nekohasekai/sagernet/database/DataStore.kt", [
      '    var stunRuleDefaultAdded by profileCacheStore.boolean("stunRuleDefaultAdded")\n'
      '    var adsRuleDefaultEnabled by profileCacheStore.boolean("adsRuleDefaultEnabled")\n'
      '    var trackerRuleDefaultAdded by profileCacheStore.boolean("trackerRuleDefaultAdded")\n'
-     '    var tencentDirectRuleDefaultAdded by profileCacheStore.boolean("tencentDirectRuleDefaultAdded")'),
+     '    var tencentDirectRuleDefaultAdded by profileCacheStore.boolean("tencentDirectRuleDefaultAdded")\n'
+     '    var tencentDirectRuleV2 by profileCacheStore.boolean("tencentDirectRuleV2")'),
 ])
 
 # Default route rule: block STUN (UDP 3478/5349/19302) first, before domestic direct,
@@ -820,6 +821,7 @@ patch("app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt", [
             DataStore.adsRuleDefaultEnabled = true
             DataStore.trackerRuleDefaultAdded = true
             DataStore.tencentDirectRuleDefaultAdded = true
+            DataStore.tencentDirectRuleV2 = true
             createRule(
                 RuleEntity(
                     name = "屏蔽 STUN 端口 3478/5349/19302（WebRTC 防泄露）",
@@ -1012,7 +1014,7 @@ patch("app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt", [
             createRule(
                 RuleEntity(
                     name = "腾讯直连",
-                    domains = "domain:qq.com\\ndomain:tencent.com\\ndomain:wechat.com\\ndomain:weixin.com\\ndomain:qcloud.com\\ndomain:myqcloud.com\\ndomain:tencent-cloud.com\\ndomain:gtimg.com\\ndomain:qpic.cn\\ndomain:qlogo.cn\\ndomain:idqqimg.com\\ndomain:tenpay.com\\ndomain:qqmail.com\\ndomain:weiyun.com\\ndomain:myapp.com\\ndomain:smtcdns.net",
+                    domains = "domain:qq.com\\ndomain:tencent.com\\ndomain:wechat.com\\ndomain:weixin.com\\ndomain:qcloud.com\\ndomain:myqcloud.com\\ndomain:tencent-cloud.com\\ndomain:gtimg.com\\ndomain:qpic.cn\\ndomain:qlogo.cn\\ndomain:idqqimg.com\\ndomain:tenpay.com\\ndomain:qqmail.com\\ndomain:weiyun.com\\ndomain:myapp.com\\ndomain:smtcdns.net\\ndomain:tencentcloud.com\\ndomain:qq.cn\\ndomain:tencentvideo.com\\ndomain:qcloudcdn.com\\ndomain:tencentsuite.com\\ndomain:wechatpay.com\\ndomain:tenpay.cn\\ndomain:qqmusic.com\\ndomain:tencentmusic.com\\ndomain:kugou.com\\ndomain:kuwo.cn\\ndomain:douyu.com\\ndomain:huya.com\\ndomain:sogou.com\\ngeosite:tencent",
                     outbound = -1,
                     enabled = true
                 )
@@ -1027,10 +1029,10 @@ patch("app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt", [
      """                DataStore.trackerRuleDefaultAdded = true
                 rules = SagerDatabase.rulesDao.allRules()
             }
-            if (!DataStore.tencentDirectRuleDefaultAdded) {
-                val tencentDomains = "domain:qq.com\\ndomain:tencent.com\\ndomain:wechat.com\\ndomain:weixin.com\\ndomain:qcloud.com\\ndomain:myqcloud.com\\ndomain:tencent-cloud.com\\ndomain:gtimg.com\\ndomain:qpic.cn\\ndomain:qlogo.cn\\ndomain:idqqimg.com\\ndomain:tenpay.com\\ndomain:qqmail.com\\ndomain:weiyun.com\\ndomain:myapp.com\\ndomain:smtcdns.net"
+            if (!DataStore.tencentDirectRuleV2) {
+                val tencentDomains = "domain:qq.com\\ndomain:tencent.com\\ndomain:wechat.com\\ndomain:weixin.com\\ndomain:qcloud.com\\ndomain:myqcloud.com\\ndomain:tencent-cloud.com\\ndomain:gtimg.com\\ndomain:qpic.cn\\ndomain:qlogo.cn\\ndomain:idqqimg.com\\ndomain:tenpay.com\\ndomain:qqmail.com\\ndomain:weiyun.com\\ndomain:myapp.com\\ndomain:smtcdns.net\\ndomain:tencentcloud.com\\ndomain:qq.cn\\ndomain:tencentvideo.com\\ndomain:qcloudcdn.com\\ndomain:tencentsuite.com\\ndomain:wechatpay.com\\ndomain:tenpay.cn\\ndomain:qqmusic.com\\ndomain:tencentmusic.com\\ndomain:kugou.com\\ndomain:kuwo.cn\\ndomain:douyu.com\\ndomain:huya.com\\ndomain:sogou.com\\ngeosite:tencent"
                 val existing = rules.firstOrNull {
-                    it.outbound == -1L && it.domains.contains("domain:qq.com")
+                    it.outbound == -1L && (it.name == "腾讯直连" || it.domains.contains("domain:qq.com"))
                 }
                 if (existing != null) {
                     val merged = (existing.domains.split("\\n") + tencentDomains.split("\\n"))
@@ -1065,6 +1067,7 @@ patch("app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt", [
                     }
                 }
                 DataStore.tencentDirectRuleDefaultAdded = true
+                DataStore.tencentDirectRuleV2 = true
                 rules = SagerDatabase.rulesDao.allRules()
             }
         }

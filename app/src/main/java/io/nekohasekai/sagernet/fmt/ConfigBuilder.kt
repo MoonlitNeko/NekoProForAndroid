@@ -1612,9 +1612,13 @@ fun buildConfig(
                 tag = "tun-in"
                 interface_name = "tun0"
                 // TUN 实现可调：Sing-Tun 默认不写 stack（内核原生协议栈，
-                // 与旧版行为一致）；System 写 stack=system，重启 VPN 生效。
+                // 与旧版行为一致）；gVisor/System/Mixed 分别写
+                // stack=gvisor/system/mixed（内核带 with_gvisor 编译），
+                // 切换后重启 VPN 生效。
                 stack = when (DataStore.tunImplementation) {
+                    io.nekohasekai.sagernet.TunImplementation.GVISOR -> "gvisor"
                     io.nekohasekai.sagernet.TunImplementation.SYSTEM -> "system"
+                    io.nekohasekai.sagernet.TunImplementation.MIXED -> "mixed"
                     else -> null
                 }
                 // MTU 双端与 VpnService 严格 100% 对齐，完全遵从用户自主配置（默认 1360 安全基准，RFC 8200 限制 1280..9000），

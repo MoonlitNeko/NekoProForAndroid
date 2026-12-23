@@ -599,12 +599,16 @@
 
     <string-array name="tun_implementation">
         <item>Sing-Tun (官方最新原生协议栈 / 推荐)</item>
+        <item>gVisor</item>
         <item>System (系统协议栈)</item>
+        <item>Mixed (混合协议栈)</item>
     </string-array>
 
     <string-array name="tun_implementation_values">
         <item>3</item>
+        <item>0</item>
         <item>1</item>
+        <item>2</item>
     </string-array>
 
     <string-array name="hysteria_protocol">

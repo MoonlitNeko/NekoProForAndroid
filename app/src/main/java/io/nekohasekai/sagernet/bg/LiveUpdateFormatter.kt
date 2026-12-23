@@ -142,16 +142,26 @@ object LiveUpdateFormatter {
         "CN" to listOf("🇨🇳", "中国", "中國", "回国", "回國", "国内", "國內", "大陆", "大陸", "china", "cn"),
     )
 
+    /** Precompiled boundary regexes for ASCII country tokens, built once instead of per call. */
+    private val COUNTRY_TOKEN_REGEXES: Map<String, Regex> by lazy {
+        COUNTRY_CODE_RULES
+            .flatMap { it.second }
+            .filter { p -> p.all { it.isLetter() && it.code < 128 } }
+            .distinct()
+            .associateWith { p ->
+                Regex("(?i)(^|[^a-z0-9])${Regex.escape(p)}([^a-z0-9]|\\$)")
+            }
+    }
+
     fun resolveCountryCodeFromName(name: String): String {
         if (name.isBlank()) return ""
         val trimmed = name.trim()
         val lower = trimmed.lowercase(Locale.ROOT)
         for ((code, patterns) in COUNTRY_CODE_RULES) {
             for (pattern in patterns) {
-                if (pattern.all { it.isLetter() && it.code < 128 }) {
-                    if (Regex("(?i)(^|[^a-z0-9])${Regex.escape(pattern)}([^a-z0-9]|\$)").containsMatchIn(trimmed)) {
-                        return code
-                    }
+                val tokenRegex = COUNTRY_TOKEN_REGEXES[pattern]
+                if (tokenRegex != null) {
+                    if (tokenRegex.containsMatchIn(trimmed)) return code
                 } else if (lower.contains(pattern)) {
                     return code
                 }
@@ -183,37 +193,74 @@ object LiveUpdateFormatter {
         }
     }
 
+    /**
+     * One country's hints for [inferCountryFromName]. Rules are checked in order and the
+     * first match wins. [rawMarkers] (flags and CJK words) are substring matches on the raw
+     * name; [asciiKeywords] are matched case-insensitively.
+     */
+    private class CountryHint(
+        val label: String,
+        val rawMarkers: List<String>,
+        val asciiKeywords: List<String>,
+    )
+
+    private val COUNTRY_HINTS: List<CountryHint> = listOf(
+        CountryHint("日本", listOf("🇯🇵", "日本"), listOf("japan", "tokyo", "osaka", "jp")),
+        CountryHint("香港", listOf("🇭🇰", "香港"), listOf("hong kong", "hongkong", "hk")),
+        CountryHint("台湾", listOf("🇹🇼", "台湾", "臺灣"), listOf("taiwan", "taipei", "tw")),
+        CountryHint("新加坡", listOf("🇸🇬", "新加坡", "狮城"), listOf("singapore", "sg")),
+        CountryHint("美国", listOf("🇺🇸", "美国", "美國"), listOf("united states", "usa", "los angeles", "silicon", "us")),
+        CountryHint("英国", listOf("🇬🇧", "英国", "英國"), listOf("united kingdom", "london", "uk")),
+        CountryHint("韩国", listOf("🇰🇷", "韩国", "韓國"), listOf("korea", "seoul", "kr")),
+        CountryHint("德国", listOf("🇩🇪", "德国", "德國"), listOf("germany", "frankfurt", "de")),
+        CountryHint("法国", listOf("🇫🇷", "法国", "法國"), listOf("france", "paris", "fr")),
+        CountryHint("加拿大", listOf("🇨🇦", "加拿大"), listOf("canada", "toronto", "vancouver", "ca")),
+        CountryHint("澳大利亚", listOf("🇦🇺", "澳大利亚", "澳洲"), listOf("australia", "sydney", "au")),
+        CountryHint("俄罗斯", listOf("🇷🇺", "俄罗斯", "俄羅斯"), listOf("russia", "moscow", "ru")),
+        CountryHint("马来西亚", listOf("🇲🇾", "马来西亚", "馬來西亞"), listOf("malaysia", "my")),
+        CountryHint("泰国", listOf("🇹🇭", "泰国", "泰國"), listOf("thailand", "bangkok", "th")),
+        CountryHint("菲律宾", listOf("🇵🇭", "菲律宾", "菲律賓"), listOf("philippines", "ph")),
+        CountryHint("印度", listOf("🇮🇳", "印度"), listOf("india", "in")),
+        CountryHint("越南", listOf("🇻🇳", "越南"), listOf("vietnam", "vn")),
+        CountryHint("土耳其", listOf("🇹🇷", "土耳其"), listOf("turkey", "istanbul", "tr")),
+        CountryHint("阿根廷", listOf("🇦🇷", "阿根廷"), listOf("argentina", "ar")),
+        CountryHint("巴西", listOf("🇧🇷", "巴西"), listOf("brazil", "br")),
+        CountryHint("荷兰", listOf("🇳🇱", "荷兰", "荷蘭"), listOf("netherlands", "amsterdam", "nl")),
+        CountryHint("中国", listOf("🇨🇳", "回国", "国内"), listOf("china")),
+    )
+
+    /**
+     * Short ASCII codes (<= 3 letters) must not be glued to other letters, so "in" does not
+     * match inside "china" and "us" does not match inside "russia" or "australia".
+     * Digits and punctuation are allowed on either side, so "JP01" and "HK-05" still match.
+     */
+    private val SHORT_CODE_REGEXES: Map<String, Regex> = COUNTRY_HINTS
+        .flatMap { it.asciiKeywords }
+        .filter { it.length <= 3 }
+        .distinct()
+        .associateWith { Regex("(?<![a-z])${Regex.escape(it)}(?![a-z])") }
+
+    private fun asciiKeywordMatches(lower: String, keyword: String): Boolean {
+        val shortRegex = SHORT_CODE_REGEXES[keyword]
+        return if (shortRegex != null) shortRegex.containsMatchIn(lower) else lower.contains(keyword)
+    }
+
     fun inferCountryFromName(name: String): String {
         if (name.isEmpty()) return ""
-        val n = name.lowercase(Locale.ROOT)
-        return when {
-            name.contains("🇯🇵") || name.contains("日本") || n.contains("japan") || n.contains("tokyo") || n.contains("osaka") || n.contains("jp") -> "日本"
-            name.contains("🇭🇰") || name.contains("香港") || n.contains("hong kong") || n.contains("hongkong") || n.contains("hk") -> "香港"
-            name.contains("🇹🇼") || name.contains("台湾") || name.contains("臺灣") || n.contains("taiwan") || n.contains("taipei") || n.contains("tw") -> "台湾"
-            name.contains("🇸🇬") || name.contains("新加坡") || name.contains("狮城") || n.contains("singapore") || n.contains("sg") -> "新加坡"
-            name.contains("🇺🇸") || name.contains("美国") || name.contains("美國") || n.contains("united states") || n.contains("usa") || n.contains("los angeles") || n.contains("silicon") || n.contains("us") -> "美国"
-            name.contains("🇬🇧") || name.contains("英国") || name.contains("英國") || n.contains("united kingdom") || n.contains("london") || n.contains("uk") -> "英国"
-            name.contains("🇰🇷") || name.contains("韩国") || name.contains("韓國") || n.contains("korea") || n.contains("seoul") || n.contains("kr") -> "韩国"
-            name.contains("🇩🇪") || name.contains("德国") || name.contains("德國") || n.contains("germany") || n.contains("frankfurt") || n.contains("de") -> "德国"
-            name.contains("🇫🇷") || name.contains("法国") || name.contains("法國") || n.contains("france") || n.contains("paris") || n.contains("fr") -> "法国"
-            name.contains("🇨🇦") || name.contains("加拿大") || n.contains("canada") || n.contains("toronto") || n.contains("vancouver") || n.contains("ca") -> "加拿大"
-            name.contains("🇦🇺") || name.contains("澳大利亚") || name.contains("澳洲") || n.contains("australia") || n.contains("sydney") || n.contains("au") -> "澳大利亚"
-            name.contains("🇷🇺") || name.contains("俄罗斯") || name.contains("俄羅斯") || n.contains("russia") || n.contains("moscow") || n.contains("ru") -> "俄罗斯"
-            name.contains("🇲🇾") || name.contains("马来西亚") || name.contains("馬來西亞") || n.contains("malaysia") || n.contains("my") -> "马来西亚"
-            name.contains("🇹🇭") || name.contains("泰国") || name.contains("泰國") || n.contains("thailand") || n.contains("bangkok") || n.contains("th") -> "泰国"
-            name.contains("🇵🇭") || name.contains("菲律宾") || name.contains("菲律賓") || n.contains("philippines") || n.contains("ph") -> "菲律宾"
-            name.contains("🇮🇳") || name.contains("印度") || n.contains("india") || n.contains("in") -> "印度"
-            name.contains("🇻🇳") || name.contains("越南") || n.contains("vietnam") || n.contains("vn") -> "越南"
-            name.contains("🇹🇷") || name.contains("土耳其") || n.contains("turkey") || n.contains("istanbul") || n.contains("tr") -> "土耳其"
-            name.contains("🇦🇷") || name.contains("阿根廷") || n.contains("argentina") || n.contains("ar") -> "阿根廷"
-            name.contains("🇧🇷") || name.contains("巴西") || n.contains("brazil") || n.contains("br") -> "巴西"
-            name.contains("🇳🇱") || name.contains("荷兰") || name.contains("荷蘭") || n.contains("netherlands") || n.contains("amsterdam") || n.contains("nl") -> "荷兰"
-            name.contains("🇨🇳") || name.contains("回国") || name.contains("国内") || n.contains("china") -> "中国"
-            else -> ""
+        val lower = name.lowercase(Locale.ROOT)
+        for (hint in COUNTRY_HINTS) {
+            if (hint.rawMarkers.any { name.contains(it) }) return hint.label
+            if (hint.asciiKeywords.any { asciiKeywordMatches(lower, it) }) return hint.label
         }
+        return ""
     }
 
     private val PLACEHOLDER_REGEX = Regex("""\{\s*([a-zA-Z0-9_]+)\s*\}""")
+
+    private val DIRECT_SPEED_LABEL_REGEX = Regex("""直连[:：]\s*(↑\s*)?(↓\s*)?""")
+    private val PROXY_SPEED_LABEL_REGEX = Regex("""代理[:：]\s*(↑\s*)?(↓\s*)?""")
+    private val EMPTY_SEPARATOR_REGEX = Regex("""\|\s*\|""")
+    private val WHITESPACE_RUN_REGEX = Regex("""\s+""")
 
     private val EGRESS_PLACEHOLDER_KEYS = setOf(
         "country",
@@ -501,8 +548,7 @@ object LiveUpdateFormatter {
         if (template.isEmpty()) return ""
         val normalized = normalizeTemplate(template)
 
-        val variableRegex = Regex("""\{\s*([a-zA-Z0-9_]+)\s*\}""")
-        var res = variableRegex.replace(normalized) { match ->
+        var res = PLACEHOLDER_REGEX.replace(normalized) { match ->
             when (match.groupValues[1].lowercase(Locale.ROOT)) {
                 "profile", "node", "name" -> info.profileName
                 "group", "subscription", "sub" -> info.groupName
@@ -536,15 +582,15 @@ object LiveUpdateFormatter {
             res = res.replace("()", "").replace("（）", "")
         }
         if (info.directDownSpeed.isEmpty() && info.directUpSpeed.isEmpty()) {
-            res = res.replace(Regex("""直连[:：]\s*(↑\s*)?(↓\s*)?"""), "")
+            res = res.replace(DIRECT_SPEED_LABEL_REGEX, "")
         }
         if (info.downSpeed.isEmpty() && info.upSpeed.isEmpty()) {
-            res = res.replace(Regex("""代理[:：]\s*(↑\s*)?(↓\s*)?"""), "")
+            res = res.replace(PROXY_SPEED_LABEL_REGEX, "")
         }
 
-        res = res.replace(Regex("""\|\s*\|"""), "|")
+        res = res.replace(EMPTY_SEPARATOR_REGEX, "|")
         res = res.trim().removePrefix("|").removeSuffix("|").trim()
-        return res.replace(Regex("""\s+"""), " ").trim()
+        return res.replace(WHITESPACE_RUN_REGEX, " ").trim()
     }
 
     fun getTemplates(): Templates {

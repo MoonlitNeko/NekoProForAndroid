@@ -102,6 +102,12 @@ class LiveUpdateFormatterTest {
         assertEquals("香港", LiveUpdateFormatter.inferCountryFromName("Hong Kong 01"))
         assertEquals("新加坡", LiveUpdateFormatter.inferCountryFromName("Singapore 01"))
         assertEquals("美国", LiveUpdateFormatter.inferCountryFromName("US Los Angeles"))
+        assertEquals("中国", LiveUpdateFormatter.inferCountryFromName("China 01"))
+        assertEquals("中国", LiveUpdateFormatter.inferCountryFromName("🇨🇳 China 02"))
+        assertEquals("印度", LiveUpdateFormatter.inferCountryFromName("India 01"))
+        assertEquals("俄罗斯", LiveUpdateFormatter.inferCountryFromName("Russia 01"))
+        assertEquals("澳大利亚", LiveUpdateFormatter.inferCountryFromName("Australia 01"))
+        assertEquals("日本", LiveUpdateFormatter.inferCountryFromName("JP01 专线"))
     }
 
     @After

@@ -36,12 +36,7 @@ class VpnSettingsFragment : BaseSettingsPreferenceFragment() {
         findPreference<Preference>(Key.BYPASS_LAN_IN_CORE)?.onPreferenceChangeListener = reloadListener
         findPreference<Preference>(Key.MTU)?.onPreferenceChangeListener = reloadListener
 
-        findPreference<SimpleMenuPreference>(Key.TUN_IMPLEMENTATION)?.apply {
-            summaryProvider = null
-            value = io.nekohasekai.sagernet.TunImplementation.SING_TUN.toString()
-            isEnabled = false
-            summary = "Sing-Tun (官方最新原生协议栈)"
-        }
+        findPreference<SimpleMenuPreference>(Key.TUN_IMPLEMENTATION)?.onPreferenceChangeListener = reloadListener
     }
 
     override fun onResume() {

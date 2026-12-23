@@ -45,7 +45,7 @@
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:defaultValue="3"
             app:entries="@array/tun_implementation"
-            app:entryValues="@array/int_array_4"
+            app:entryValues="@array/tun_implementation_values"
             app:icon="@drawable/solar_tuning_square_2_linear"
             app:key="tunImplementation"
             app:title="@string/tun_implementation" />

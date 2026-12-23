@@ -229,15 +229,8 @@ data class ProxyEntity(
         TYPE_SS -> "Shadowsocks"
         TYPE_SSR -> "ShadowsocksR"
         TYPE_VMESS -> if (vmessBean!!.isVLESS) {
-            val vmess = vmessBean!!
-            val net = vmess.type?.lowercase()
-            val isXhttp = net == "xhttp" || net == "splithttp"
-            val isReality = vmess.security.equals("reality", ignoreCase = true) || !vmess.realityPubKey.isNullOrBlank()
-            when {
-                isXhttp -> "VLESS + XHTTP"
-                isReality -> "VLESS · Reality"
-                else -> "VLESS"
-            }
+            val net = vmessBean!!.type?.lowercase()
+            if (net == "xhttp" || net == "splithttp") "VLESS+XHTTP" else "VLESS"
         } else "VMess"
         TYPE_TROJAN -> "Trojan"
         TYPE_TROJAN_GO -> "Trojan-Go"

@@ -1,8 +1,9 @@
 <!-- 发版前更新本文件：写清本版改了什么，workflow 发布时自动用作 Release 正文。 -->
-## NekoPro v1.1.0.7 更新说明
+## NekoPro v1.1.0.8 更新说明
 
-- 内核升级 sing-box-lx rc.8 → **rc.9**：修复 WARP 的 WireGuard 节点在切换网络（Wi-Fi 和流量互切）后卡死、连停止内核都挂住的问题，切网后能自己恢复。
-- MASQUE 改新写法：rc.9 删掉了旧的 masque 出站，只认 masque-client endpoint，客户端生成配置已同步改成新写法（profile / private_key / public_key / address），旧的 masque:// 链接和已保存的 MASQUE 节点不用重导。手头没有现成 MASQUE 节点，这一版 MASQUE 本地未实测，有节点的话帮忙测一下通不通。
+- 修复节点国别标签误判：以前按名字猜国家时短代码是“包含”匹配，中国节点（China 含 in）会被误判成印度，Russia、Australia（含 us）会被误判成美国。这一版改成有序规则表，短代码只在独立单词边界上匹配，国别标签显示恢复正常。这个问题只影响显示，不影响连接本身。
+- 顺带把国别识别用到的正则改成预编译复用，不再每次刷新都重新编译。
+- 承接上一版：内核 sing-box-lx rc.9（修 WARP WireGuard 切网卡死），MASQUE 为 masque-client 新写法，旧 masque:// 链接和已保存节点不用重导；MASQUE 本地仍未实测，有节点的话帮忙测一下。
 - 其余功能不变，旧节点数据兼容不用重导。
 
 内核：sing-box-lx v1.15.0-lx.1-rc.9（XHTTP 已启用）。包名 com.nekomax.app，可覆盖升级。

@@ -81,13 +81,12 @@
             app:key="serverPinSha256"
             app:title="@string/cert_pin_sha256"
             app:useSimpleSummaryProvider="true" />
-        <SwitchPreferenceCompat
-            app:icon="@drawable/ic_notification_enhanced_encryption"
         <Preference
             app:icon="@drawable/ic_baseline_vpn_key_24"
             app:key="fetchCertSha256"
             app:title="获取证书指纹" />
         <SwitchPreferenceCompat
+            app:icon="@drawable/ic_notification_enhanced_encryption"
             app:key="serverAllowInsecure"
             app:summary="@string/allow_insecure_sum"
             app:title="@string/allow_insecure" />

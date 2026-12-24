@@ -381,6 +381,33 @@ class MainActivity : ThemedActivity(),
         }
 
         setContentView(binding.root)
+        // 自定义标题：长按侧边栏标题修改
+        run {
+            val brands = listOf(binding.drawerBrand, binding.drawerBrandBlack)
+            fun applyTitle() {
+                val t = DataStore.customTitle
+                brands.forEach { it.text = if (t.isNotBlank()) t else "🎅 NekoPro ❄️ 🎄" }
+            }
+            applyTitle()
+            brands.forEach { brand ->
+                brand.setOnLongClickListener {
+                    val input = android.widget.EditText(this).apply {
+                        setText(DataStore.customTitle)
+                        hint = "🎅 NekoPro ❄️ 🎄"
+                    }
+                    MaterialAlertDialogBuilder(this)
+                        .setTitle("自定义标题")
+                        .setView(input)
+                        .setPositiveButton(android.R.string.ok) { _, _ ->
+                            DataStore.customTitle = input.text.toString().trim()
+                            applyTitle()
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                    true
+                }
+            }
+        }
         // 🎄 Christmas snowfall overlay (non-touchable, on top)
         binding.root.addView(SnowfallView(this), ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))

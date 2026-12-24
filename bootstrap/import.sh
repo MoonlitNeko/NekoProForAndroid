@@ -88,6 +88,235 @@ patch("libcore/box.go", [
     ("naiveOpt.TLS.RecordFragment = false", "naiveOpt.TLS.RecordFragmentSetLx = false"),
 ], required=False)
 
+# --- OwnBox beta (sing-box v1.15.0-beta.5) -> lx rc.9 API adaptation ---
+# Beta libcore uses parameterized outbound references (option.OutboundReference
+# with Tag/Parameters, adapter.BindOutboundReference, sbDialer.NewDetour
+# returning (dialer, error), adapter.ParameterizedOutbound). lx rc.9 has none
+# of these: group members / default / detour / route final / rule outbound are
+# plain tag strings again. Kotlin config generation already emits plain string
+# tags, so reverting libcore to string references is behaviour-preserving
+# except that parameterized references (e.g. WireGuard peer selection) in
+# custom configs are not supported on the lx core.
+patch("libcore/protocol/urltest/outbound.go", [
+    ('\t"github.com/sagernet/sing-box/option"\n', ""),
+    ('Outbounds                 []option.OutboundReference `json:"outbounds"`',
+     'Outbounds                 []string           `json:"outbounds" reference:"outbound"`'),
+    ("""// BindOutboundReferences binds plain and parameterized outbound references into a
+// single backing slice so OutboundManager.resolveReferences updates tags in place.
+func BindOutboundReferences(ctx context.Context, references []option.OutboundReference) ([]string, error) {
+\tif len(references) == 0 {
+\t\treturn nil, E.New("missing tags")
+\t}
+\ttags := make([]string, len(references))
+\tseen := make(map[string]bool, len(references))
+\tfor i, reference := range references {
+\t\tif len(reference.Parameters) == 0 {
+\t\t\tif seen[reference.Tag] {
+\t\t\t\treturn nil, E.New("duplicate tag: ", reference.Tag)
+\t\t\t}
+\t\t\tseen[reference.Tag] = true
+\t\t}
+\t\tif err := adapter.BindOutboundReference(ctx, reference, &tags[i]); err != nil {
+\t\t\treturn nil, E.Cause(err, "outbounds[", i, "]")
+\t\t}
+\t}
+\treturn tags, nil
+}""",
+     """// BindOutboundReferences validates plain outbound tag references (lx rc.9
+// has no parameterized references) and returns them as the member tag slice.
+func BindOutboundReferences(ctx context.Context, references []string) ([]string, error) {
+\tif len(references) == 0 {
+\t\treturn nil, E.New("missing tags")
+\t}
+\tseen := make(map[string]bool, len(references))
+\tfor _, reference := range references {
+\t\tif seen[reference] {
+\t\t\treturn nil, E.New("duplicate tag: ", reference)
+\t\t}
+\t\tseen[reference] = true
+\t}
+\treturn references, nil
+}"""),
+])
+
+patch("libcore/protocol/autoselect/options.go", [
+    ('\t"github.com/sagernet/sing-box/option"\n', ""),
+    ('Outbounds                 []option.OutboundReference   `json:"outbounds"`',
+     'Outbounds                 []string           `json:"outbounds" reference:"outbound"`'),
+    ('Tiers                     [][]option.OutboundReference `json:"tiers,omitempty"`',
+     'Tiers                     [][]string         `json:"tiers,omitempty"`'),
+    ("tierTags[j] = ref.Tag", "tierTags[j] = ref"),
+])
+
+patch("libcore/protocol/autoselect/outbound.go", [
+    ('\t"slices"\n', ""),
+    ('\t"github.com/sagernet/sing-box/option"\n', ""),
+    ("""\thasParamOutbound := slices.ContainsFunc(options.Outbounds, func(ref option.OutboundReference) bool {
+\t\treturn len(ref.Parameters) > 0
+\t})""",
+     "\thasParamOutbound := false // lx rc.9: no parameterized outbound references"),
+    ("""\tcfg := options.normalized()
+\thasParamTier := false
+\tif len(options.Tiers) > 0 {
+\t\tboundTiers := make([][]string, len(options.Tiers))
+\t\tfor i, tierRefs := range options.Tiers {
+\t\t\tif len(tierRefs) == 0 {
+\t\t\t\tcontinue
+\t\t\t}
+\t\t\tboundTiers[i] = make([]string, len(tierRefs))
+\t\t\tfor j, ref := range tierRefs {
+\t\t\t\tif len(ref.Parameters) > 0 {
+\t\t\t\t\thasParamTier = true
+\t\t\t\t}
+\t\t\t\tif err := adapter.BindOutboundReference(ctx, ref, &boundTiers[i][j]); err != nil {
+\t\t\t\t\treturn nil, E.Cause(err, "tiers[", i, "][", j, "]")
+\t\t\t\t}
+\t\t\t}
+\t\t}
+\t\tcfg.tiers = boundTiers
+\t}""",
+     """\tcfg := options.normalized()
+\thasParamTier := false // lx rc.9: tiers are plain tags, normalized() copied them"""),
+])
+
+patch("libcore/protocol/loadbalance/outbound.go", [
+    ('Default  option.OutboundReference `json:"default,omitzero"`',
+     'Default  string `json:"default,omitempty" reference:"outbound"`'),
+    ("""\tif options.Default.Tag != "" {
+\t\tif err = adapter.BindOutboundReference(ctx, options.Default, nil); err != nil {
+\t\t\treturn nil, E.Cause(err, "default")
+\t\t}
+\t}
+""", ""),
+])
+
+# box.go: replace the parameterized-reference helpers with plain-tag versions
+_box = pathlib.Path("libcore/box.go")
+_box_s, _box_n = re.subn(
+    r"type outboundRefKey struct \{.*?\n\}\n\n(?=func sanitizeOutbounds\()",
+    """type outboundRefKey struct {
+\ttag        string
+\tparameters string
+}
+
+func makeOutboundRefKey(ref string) outboundRefKey {
+\treturn outboundRefKey{tag: strings.TrimSpace(ref)}
+}
+
+// lx rc.9 WireGuard peers have no tags and there are no parameterized
+// references, so there is no peer-0 alias to canonicalize.
+func wireGuardPeer0Map(endpoints []option.Endpoint) map[string]string {
+\treturn nil
+}
+
+func canonicalOutboundRefKey(ref string, wgPeer0 map[string]string) outboundRefKey {
+\treturn makeOutboundRefKey(ref)
+}
+
+func deduplicateOutboundReferences(refs []string, wgPeer0 map[string]string) []string {
+\tif len(refs) == 0 {
+\t\treturn []string{"direct"}
+\t}
+\tseen := make(map[string]struct{}, len(refs))
+\tresult := make([]string, 0, len(refs))
+\tfor _, ref := range refs {
+\t\ttag := strings.TrimSpace(ref)
+\t\tif tag == "" {
+\t\t\tcontinue
+\t\t}
+\t\tif _, ok := seen[tag]; !ok {
+\t\t\tseen[tag] = struct{}{}
+\t\t\tresult = append(result, tag)
+\t\t}
+\t}
+\tif len(result) == 0 {
+\t\treturn []string{"direct"}
+\t}
+\treturn result
+}
+
+func sanitizeDefaultReference(def string, members []string, wgPeer0 map[string]string) string {
+\tdef = strings.TrimSpace(def)
+\tif def == "" {
+\t\treturn ""
+\t}
+\tfor _, ref := range members {
+\t\tif strings.TrimSpace(ref) == def {
+\t\t\treturn def
+\t\t}
+\t}
+\treturn ""
+}
+
+""",
+    _box.read_text(), count=1, flags=re.S)
+if _box_n != 1:
+    raise SystemExit("box.go outbound reference helpers not found")
+_box.write_text(_box_s)
+print("patched libcore/box.go (outbound reference helpers)")
+
+patch("libcore/box.go", [
+    ("dirOpt.Detour = option.OutboundReference{}", 'dirOpt.Detour = ""'),
+    ("wgOpt.Detour.Tag", "wgOpt.Detour"),
+    ("action.RouteOptions.Outbound.Tag", "action.RouteOptions.Outbound"),
+    ("action.BypassOptions.Outbound.Tag", "action.BypassOptions.Outbound"),
+    ("options.Route.Final.Tag", "options.Route.Final"),
+    ("options.Route.Final = option.OutboundReference{}", 'options.Route.Final = ""'),
+])
+
+patch("libcore/utls_compat.go", [
+    ("members *[]option.OutboundReference", "members *[]string"),
+    ("func(ref option.OutboundReference) bool { return invalid[ref.Tag] == nil }",
+     "func(ref string) bool { return invalid[ref] == nil }"),
+    ("slices.DeleteFunc(*members, func(ref option.OutboundReference) bool {",
+     "slices.DeleteFunc(*members, func(ref string) bool {"),
+    ("bad := invalid[ref.Tag]", "bad := invalid[ref]"),
+    ('"Skipping outbound %q in %q: unsupported uTLS fingerprint", ref.Tag, groupTag',
+     '"Skipping outbound %q in %q: unsupported uTLS fingerprint", ref, groupTag'),
+])
+
+patch("libcore/remote_rules.go", [
+    ("\t\t\tlen(opt.DownloadDetour.Parameters) > 0 ||\n", ""),
+    ("opt.DownloadDetour.Tag", "opt.DownloadDetour"),
+])
+
+patch("libcore/sniff_override.go", [
+    ("""\tif _, isParameterized := ob.(adapter.ParameterizedOutbound); isParameterized {
+\t\treturn ob, nil
+\t}
+""", ""),
+])
+
+patch("libcore/toolbox_route_trace.go", [
+    ("""func (b *BoxInstance) resolveOutboundReferenceTag(ref option.OutboundReference) string {
+\tif len(ref.Parameters) > 0 && b != nil && b.Box != nil && b.Outbound() != nil {
+\t\tvar resolved string
+\t\tif err := b.Outbound().BindReference(ref, &resolved); err == nil && resolved != "" {
+\t\t\treturn resolved
+\t\t}
+\t}
+\treturn ref.Tag
+}""",
+     """// lx rc.9 references are plain tags, nothing to resolve.
+func (b *BoxInstance) resolveOutboundReferenceTag(ref string) string {
+\treturn ref
+}"""),
+])
+
+patch("libcore/protocol/vless/xhttp/options.go", [
+    ('Detour option.OutboundReference `json:"detour,omitzero"`',
+     'Detour string `json:"detour,omitempty" reference:"outbound"`'),
+])
+patch("libcore/protocol/vless/xhttp/client.go", [
+    ('if options2.Detour.Tag != "" {', 'if options2.Detour != "" {'),
+    ("""\t\t\tdialer2, err = sbDialer.NewDetour(outboundManager, options2.Detour, false)
+\t\t\tif err != nil {
+\t\t\t\tcancel()
+\t\t\t\treturn nil, err
+\t\t\t}""",
+     "\t\t\tdialer2 = sbDialer.NewDetour(outboundManager, options2.Detour, false) // lx rc.9: NewDetour returns only the dialer"),
+])
+
 # XHTTP: OwnBox defaults no_grpc_header=true, which breaks stream-one
 # behind Cloudflare/CDN (gRPC content type keys response streaming).
 patch("app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/V2RayFmt.kt", [

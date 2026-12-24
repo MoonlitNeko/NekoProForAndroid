@@ -72,7 +72,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
         binding.aboutHeroVersion.text = SagerNet.appVersionNameForDisplay
 
         binding.aboutHeroVersion.setOnClickListener {
-            requireContext().launchCustomTab("https://github.com/Own716/OwnBoxForAndroid/releases")
+            requireContext().launchCustomTab("https://github.com/MoonlitNeko/NekoProForAndroid/releases")
         }
         if (savedInstanceState == null && SmoothMotion.isEnabled()) {
             binding.aboutLogo.apply {
@@ -85,7 +85,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
 
         binding.aboutLinks.apply {
             addAboutLink(R.drawable.ic_about_source, getString(R.string.about_source), "GitHub", external = true) {
-                context.launchCustomTab("https://github.com/Own716/OwnBoxForAndroid")
+                context.launchCustomTab("https://github.com/MoonlitNeko/NekoProForAndroid")
             }
             addAboutLink(R.drawable.ic_about_channel, getString(R.string.about_channel), external = true) {
                 context.launchCustomTab("https://t.me/Nekoboxmax")
@@ -299,8 +299,8 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                         if (targetIsPreview) {
                             // 检查预览版更新：抓取 releases 列表（每页 100 条），选取版本号最高的非草稿预发布版
                             val response = client.newRequest().apply {
-                                setURL("https://api.github.com/repos/Own716/OwnBoxForAndroid/releases?per_page=100")
-                                setUserAgent("OwnBox/${BuildConfig.VERSION_NAME}")
+                                setURL("https://api.github.com/repos/MoonlitNeko/NekoProForAndroid/releases?per_page=100")
+                                setUserAgent("NekoPro/${BuildConfig.VERSION_NAME}")
                                 setHeader("Accept", "application/vnd.github.v3+json")
                             }.execute()
                             val responseStr = Util.getStringBox(response.contentString)
@@ -313,8 +313,8 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                             // 检查正式版更新：首先尝试 /releases/latest (官方稳定版接口)
                             try {
                                 val response = client.newRequest().apply {
-                                    setURL("https://api.github.com/repos/Own716/OwnBoxForAndroid/releases/latest")
-                                    setUserAgent("OwnBox/${BuildConfig.VERSION_NAME}")
+                                    setURL("https://api.github.com/repos/MoonlitNeko/NekoProForAndroid/releases/latest")
+                                    setUserAgent("NekoPro/${BuildConfig.VERSION_NAME}")
                                     setHeader("Accept", "application/vnd.github.v3+json")
                                 }.execute()
                                 val responseStr = Util.getStringBox(response.contentString)
@@ -338,8 +338,8 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                             // 若 /releases/latest 未取到，在 /releases 列表中查找版本号最高的非预发布正式版本
                             if (releaseCompareVersion.isNullOrBlank()) {
                                 val response = client.newRequest().apply {
-                                    setURL("https://api.github.com/repos/Own716/OwnBoxForAndroid/releases?per_page=100")
-                                    setUserAgent("OwnBox/${BuildConfig.VERSION_NAME}")
+                                    setURL("https://api.github.com/repos/MoonlitNeko/NekoProForAndroid/releases?per_page=100")
+                                    setUserAgent("NekoPro/${BuildConfig.VERSION_NAME}")
                                     setHeader("Accept", "application/vnd.github.v3+json")
                                 }.execute()
                                 val responseStr = Util.getStringBox(response.contentString)
@@ -362,7 +362,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                             try {
                                 val resp = client.newRequest().apply {
                                     setURL(staticUrl)
-                                    setUserAgent("OwnBox/${BuildConfig.VERSION_NAME}")
+                                    setUserAgent("NekoPro/${BuildConfig.VERSION_NAME}")
                                 }.execute()
                                 val body = Util.getStringBox(resp.contentString)
                                 if (body.contains("VERSION_NAME=")) {
@@ -381,7 +381,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                             if (targetVer.isNotBlank()) {
                                 releaseCompareVersion = "v$targetVer"
                                 releaseDisplayName = "v$targetVer"
-                                releaseUrl = "https://github.com/Own716/OwnBoxForAndroid/releases/tag/v$targetVer"
+                                releaseUrl = "https://github.com/MoonlitNeko/NekoProForAndroid/releases/tag/v$targetVer"
                             }
                         }
                     }
@@ -465,8 +465,8 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                     uri.host.equals("github.com", ignoreCase = true) &&
                     uri.userInfo == null &&
                     (uri.port == -1 || uri.port == 443) &&
-                    (uri.path?.startsWith("/Own716/OwnBoxForAndroid/releases/") == true ||
-                        uri.path == "/Own716/OwnBoxForAndroid/releases")
+                    (uri.path?.startsWith("/MoonlitNeko/NekoProForAndroid/releases/") == true ||
+                        uri.path == "/MoonlitNeko/NekoProForAndroid/releases")
             }
 
             fun resolveTrustedReleaseUrl(candidateUrl: String?, tag: String?): String {
@@ -474,9 +474,9 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                 if (isTrustedReleaseUrl(trimmed)) return trimmed
                 val cleanTag = tag?.trim().orEmpty()
                 return if (cleanTag.isNotEmpty() && !cleanTag.contains('/') && !cleanTag.contains('\\') && !cleanTag.contains("..")) {
-                    "https://github.com/Own716/OwnBoxForAndroid/releases/tag/${java.net.URLEncoder.encode(cleanTag, "UTF-8")}"
+                    "https://github.com/MoonlitNeko/NekoProForAndroid/releases/tag/${java.net.URLEncoder.encode(cleanTag, "UTF-8")}"
                 } else {
-                    "https://github.com/Own716/OwnBoxForAndroid/releases"
+                    "https://github.com/MoonlitNeko/NekoProForAndroid/releases"
                 }
             }
 
@@ -505,9 +505,9 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
             }
 
             fun buildFallbackMetadataUrls(cacheBuster: Long): List<String> = listOf(
-                "https://raw.githubusercontent.com/Own716/OwnBoxForAndroid/main/nb4a.properties?t=$cacheBuster",
-                "https://fastly.jsdelivr.net/gh/Own716/OwnBoxForAndroid@main/nb4a.properties?t=$cacheBuster",
-                "https://cdn.jsdelivr.net/gh/Own716/OwnBoxForAndroid@main/nb4a.properties?t=$cacheBuster",
+                "https://raw.githubusercontent.com/MoonlitNeko/NekoProForAndroid/main/nb4a.properties?t=$cacheBuster",
+                "https://fastly.jsdelivr.net/gh/MoonlitNeko/NekoProForAndroid@main/nb4a.properties?t=$cacheBuster",
+                "https://cdn.jsdelivr.net/gh/MoonlitNeko/NekoProForAndroid@main/nb4a.properties?t=$cacheBuster",
             )
 
             fun resolveFallbackVersion(props: Properties, targetIsPreview: Boolean): String {

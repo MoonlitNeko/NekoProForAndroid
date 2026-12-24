@@ -53,6 +53,12 @@
             app:title="@string/group_subscription_link"
             app:useSimpleSummaryProvider="true" />
 
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_vpn_key_24"
+            app:key="subscriptionCertSha256"
+            app:title="证书指纹 (SHA-256，可选)"
+            app:useSimpleSummaryProvider="true" />
+
         <SwitchPreferenceCompat
             app:icon="@drawable/ic_baseline_manage_search_24"
             app:key="subscriptionForceResolve"

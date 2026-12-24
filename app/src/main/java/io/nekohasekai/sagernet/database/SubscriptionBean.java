@@ -27,6 +27,7 @@ public class SubscriptionBean extends Serializable {
     public Integer filterMode;
     public String filterRegex;
     public String serverDnsResolver;
+    public String certSha256;
 
     // SIP008
 
@@ -49,7 +50,7 @@ public class SubscriptionBean extends Serializable {
 
     @Override
     public void serializeToBuffer(ByteBufferOutput output) {
-        output.writeInt(5);
+        output.writeInt(6);
 
         output.writeInt(type);
 
@@ -77,6 +78,9 @@ public class SubscriptionBean extends Serializable {
 
         // v5
         output.writeBoolean(retainValidNodes != null && retainValidNodes);
+
+        // v6
+        output.writeString(certSha256 == null ? "" : certSha256);
     }
 
     public void serializeForShare(ByteBufferOutput output) {
@@ -128,6 +132,12 @@ public class SubscriptionBean extends Serializable {
         } else {
             retainValidNodes = false;
         }
+
+        if (version >= 6) {
+            certSha256 = input.readString();
+        } else {
+            certSha256 = "";
+        }
     }
 
     public void deserializeFromShare(ByteBufferInput input) {
@@ -158,6 +168,7 @@ public class SubscriptionBean extends Serializable {
         if (filterMode == null) filterMode = 0;
         if (filterRegex == null) filterRegex = "";
         if (serverDnsResolver == null) serverDnsResolver = "";
+        if (certSha256 == null) certSha256 = "";
 
         if (bytesUsed == null) bytesUsed = 0L;
         if (bytesRemaining == null) bytesRemaining = 0L;

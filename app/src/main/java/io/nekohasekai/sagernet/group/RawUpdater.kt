@@ -290,6 +290,26 @@ object RawUpdater : GroupUpdater() {
         }
         proxies = proxiesMap.values.toList()
 
+        val subCertSha256 = subscription.certSha256?.trim().orEmpty()
+        if (subCertSha256.isNotEmpty()) {
+            for (proxy in proxies) {
+                when (proxy) {
+                    is StandardV2RayBean -> {
+                        proxy.certificates = subCertSha256
+                        proxy.allowInsecure = false
+                    }
+                    is HysteriaBean -> {
+                        proxy.pinSha256 = subCertSha256
+                        proxy.allowInsecure = false
+                    }
+                    is TuicBean -> {
+                        proxy.caText = subCertSha256
+                        proxy.allowInsecure = false
+                    }
+                }
+            }
+        }
+
         if (subscription.forceResolve) forceResolve(proxies, proxyGroup.id)
 
         val filterMode = subscription.filterMode ?: SubscriptionFilterMode.DISABLED

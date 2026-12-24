@@ -2666,6 +2666,35 @@ fun buildConfig(
                     domain_suffix = tencentInfraSuffixes
                     outbound = TAG_DIRECT
                 })
+                // 1.1.0.19：阻断应用自带 DoH/DoT 绕过。日志证实 Chrome
+                // 用自带 DoH（dns.google）解析，入站目标是真实 IP 而非
+                // FakeIP：resolve 动作对 IP 目标是 no-op（lx 内核
+                // actionResolve 只处理域名目标），dns-direct 的国内
+                // 调度永远用不上，腾讯探针域名被 Google 调度到新加坡
+                // EdgeOne 边缘（43.152.x），直连拨到新加坡边缘、回显
+                // 的是边缘 IP，既不是直连出口也不是代理出口，所以段
+                // 内仍显示新加坡。拒绝已知 DoH 域名与 853 DoT 后，
+                // Chrome 回落系统 DNS，经 hijack/FakeDNS 进入内置
+                // DNS 规则（腾讯/国内走 dns-direct 国内调度），
+                // resolve+地址段判定才真正生效。内核自身的
+                // dns-remote/dns-direct 出站拨号不走入站规则，不受
+                // 影响。插入后顺序：sniff -> DoH 阻断 -> 腾讯域名 ->
+                // resolve -> 腾讯地址段（下面 insertIdx 随之顺延）。
+                topRouteRules.add(topInsertIdx, Rule_DefaultOptions().apply {
+                    domain_suffix = listOf(
+                        "dns.google", "cloudflare-dns.com", "one.one.one.one",
+                        "dns.quad9.net", "doh.opendns.com", "dns.adguard-dns.com",
+                        "doh.dns.sb", "dns.nextdns.io", "doh.mullvad.net",
+                        "dns.alidns.com", "doh.pub", "dns.pub",
+                        "doh.360.cn", "dns.360.cn", "doh.applied-privacy.net",
+                        "dns.twnic.tw", "doh.twnic.tw", "dns.rubyfish.cn"
+                    )
+                    action = "reject"
+                })
+                topRouteRules.add(topInsertIdx + 1, Rule_DefaultOptions().apply {
+                    port = listOf(853)
+                    action = "reject"
+                })
                 dns.rules.add(0, DNSRule_DefaultOptions().apply {
                     domain_suffix = tencentInfraSuffixes
                     server = "dns-direct"
@@ -2733,7 +2762,7 @@ fun buildConfig(
                 // 类规则（geoip）之前，但代理域名规则排在 geoip 前面，
                 // 探针主机名先被代理规则抢走，根本走不到 ASN/geoip，
                 // 目标 IP 明明在整段内仍显示海外出口。
-                topRouteRules.add(topInsertIdx + 1, Rule_DefaultOptions().apply {
+                topRouteRules.add(topInsertIdx + 3, Rule_DefaultOptions().apply {
                     ip_cidr = tencentPrefixes
                     outbound = TAG_DIRECT
                 })
@@ -2741,7 +2770,7 @@ fun buildConfig(
                 // 代理出站规则，哪个靠前用哪个。IP 直连判定必须排在
                 // 任何代理判定之前，否则假 IP 流量先被代理域名规则
                 // 抢走；直连域名规则在它之前仍先行匹配，不受影响。
-                val insertIdx = topInsertIdx + 2
+                val insertIdx = topInsertIdx + 4
                 // 腾讯 ASN 直连（resolve 后版）：腾讯 CDN 会把海外调度
                 // IP 给国内解析器，geoip:cn 按国家判不出来，但目标 IP
                 // 仍属腾讯网络。按整段分配覆盖 43.128.0.0/11（128-159，含此前漏掉的

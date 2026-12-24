@@ -38,10 +38,10 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.25"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.25"),
-    ("VERSION_CODE=632", "VERSION_CODE=665"),
-    ("LATEST_RELEASE_VERSION=26.12.12", "LATEST_RELEASE_VERSION=1.1.0.25"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.26"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.26"),
+    ("VERSION_CODE=632", "VERSION_CODE=666"),
+    ("LATEST_RELEASE_VERSION=26.12.12", "LATEST_RELEASE_VERSION=1.1.0.26"),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.9"),
 ])
 
@@ -122,7 +122,7 @@ for f in ["app/src/main/res/xml/shortcuts.xml",
 count = 0
 for f in pathlib.Path("app/src/main/res").glob("values*/strings.xml"):
     s = f.read_text()
-    ns = re.sub(r'(<string name="app_name"[^>]*>)OwnBox(</string>)', r'\1NekoPro\2', s)
+    ns = re.sub(r'(<string name="app_name"[^>]*>)OwnBox(</string>)', r'\1🎅 NekoPro ❄️\2', s)
     if ns != s:
         f.write_text(ns)
         count += 1
@@ -132,7 +132,7 @@ if count == 0:
 
 # Branding: drawer title + user-visible OwnBox strings -> NekoPro
 patch("app/src/main/res/layout/layout_main.xml", [
-    ('android:text="OwnBox"', 'android:text="NekoPro"'),
+    ('android:text="OwnBox"', 'android:text="🎅 NekoPro ❄️ 🎄"'),
 ])
 patch("app/src/main/java/io/nekohasekai/sagernet/fmt/PluginEntry.kt", [
     ("https://t.me/OwnBoxs", "https://t.me/Nekoboxmax"),

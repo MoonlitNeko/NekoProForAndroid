@@ -1577,7 +1577,7 @@ patch("app/src/main/java/io/nekohasekai/sagernet/ui/profile/StandardV2RaySetting
      """        bindFetchCertSha256(
             address = { serverAddress.readStringFromCache() },
             port = { serverPort.readStringFromCache().toIntOrNull() ?: 443 },
-            sni = { sni.readStringFromCache().ifBlank { host.readStringFromCache() } },
+            sni = { sni.readStringFromCache().ifBlank { (host.preference as? EditTextPreference)?.text ?: "" } },
             useQuic = false,
         ) { fp ->
             DataStore.profileCacheStore.putString(certificates.cacheName, fp)

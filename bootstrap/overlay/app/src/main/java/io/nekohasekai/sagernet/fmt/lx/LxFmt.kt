@@ -144,6 +144,8 @@ private fun LxBean.tlsMap(defaultSni: String = ""): Map<String, Any?> {
     }
     if (pinned.isNotEmpty()) {
         tls["certificate_sha256"] = pinned
+        // 禁用 SNI + 指纹：insecure+pinning，避免内核拿 IP 验证书失败
+        if (disableSNI) tls["insecure"] = true
     } else if (insecure) {
         tls["insecure"] = true
     }

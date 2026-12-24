@@ -38,10 +38,10 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.24"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.24"),
-    ("VERSION_CODE=632", "VERSION_CODE=664"),
-    ("LATEST_RELEASE_VERSION=26.12.12", "LATEST_RELEASE_VERSION=1.1.0.24"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.25"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.25"),
+    ("VERSION_CODE=632", "VERSION_CODE=665"),
+    ("LATEST_RELEASE_VERSION=26.12.12", "LATEST_RELEASE_VERSION=1.1.0.25"),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.9"),
 ])
 
@@ -1457,7 +1457,11 @@ patch("app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/V2RayFmt.kt", [
         } else {
             normalizeHysteriaPinSha256(bean.certificates)
         }
-        insecure = if (pinnedCertSha256.isNotEmpty()) false
+        // 禁用 SNI + 指纹：内核 QUIC/无 SNI 路径会先拿 IP 验证书
+        // （no IP SANs）而指纹校验没接管；生成 insecure+pinning，
+        // 指纹校验仍生效，只跳过域名/CA 校验。
+        insecure = if (pinnedCertSha256.isNotEmpty() && bean.disableSNI == true) true
+            else if (pinnedCertSha256.isNotEmpty()) false
             else bean.allowInsecure || runCatching { DataStore.globalAllowInsecure }.getOrDefault(false)
         if (pinnedCertSha256.isNotEmpty()) certificate_sha256 = pinnedCertSha256
         val trimmedSni = bean.sni?.trim()"""),
@@ -1750,7 +1754,9 @@ patch("app/src/main/java/io/nekohasekai/sagernet/fmt/tuic/TuicFmt.kt", [
                 certificate = bean.caText
             }
             disable_sni = bean.disableSNI
-            insecure = if (pinnedCertSha256.isNotEmpty()) false
+            // 禁用 SNI + 指纹同时开：insecure+pinning（见 V2Ray 处说明）
+            insecure = if (pinnedCertSha256.isNotEmpty() && bean.disableSNI) true
+                else if (pinnedCertSha256.isNotEmpty()) false
                 else bean.allowInsecure || DataStore.globalAllowInsecure"""),
 ])
 patch("app/src/main/java/io/nekohasekai/sagernet/ui/profile/TuicSettingsActivity.kt", [
@@ -1789,7 +1795,8 @@ patch("app/src/main/java/moe/matsuri/nb4a/proxy/anytls/AnyTLSFmt.kt", [
             } else {
                 normalizeHysteriaPinSha256(bean.certificates)
             }
-            insecure = if (pinnedCertSha256.isNotEmpty()) false
+            insecure = if (pinnedCertSha256.isNotEmpty() && bean.disableSNI == true) true
+                else if (pinnedCertSha256.isNotEmpty()) false
                 else bean.allowInsecure || globalAllowInsecure
             alpn = bean.alpn.blankAsNull()?.listByLineOrComma()
             if (pinnedCertSha256.isNotEmpty()) {

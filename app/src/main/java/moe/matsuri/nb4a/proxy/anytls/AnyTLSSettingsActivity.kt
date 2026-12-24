@@ -29,6 +29,7 @@ class AnyTLSSettingsActivity : ProfileSettingsActivity<AnyTLSBean>() {
     private val clientCertificate = pbm.add(PreferenceBinding(Type.Text, "clientCertificate"))
     private val clientKey = pbm.add(PreferenceBinding(Type.Text, "clientKey"))
     private val allowInsecure = pbm.add(PreferenceBinding(Type.Bool, "allowInsecure"))
+    private val disableSNI = pbm.add(PreferenceBinding(Type.Bool, "disableSNI"))
     private val utlsFingerprint = pbm.add(PreferenceBinding(Type.Text, "utlsFingerprint"))
     private val realityPubKey = pbm.add(PreferenceBinding(Type.Text, "realityPubKey"))
     private val realityShortId = pbm.add(PreferenceBinding(Type.Text, "realityShortId"))

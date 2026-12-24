@@ -78,6 +78,7 @@ fun parseLxLink(url: String): LxBean {
         sni = params["sni"] ?: params["server_name"] ?: ""
         insecure = params["insecure"] == "true" || params["allow_insecure"] == "true"
         certSha256 = params["pcs"] ?: params["pinSHA256"] ?: params["cert_sha256"] ?: ""
+        disableSNI = params["disable_sni"] == "true" || params["disable_sni"] == "1"
         if (certSha256.isNotBlank()) insecure = false
         quic = params["quic"] == "true"
         network = params["network"] ?: ""
@@ -110,6 +111,7 @@ fun LxBean.toUri(): String {
     add("sni", sni)
     add("pcs", certSha256)
     if (insecure) params.add("insecure=true")
+    if (disableSNI) params.add("disable_sni=true")
     if (quic) params.add("quic=true")
     add("network", network)
     add("private_key", privateKey)
@@ -134,6 +136,7 @@ private fun LxBean.tlsMap(defaultSni: String = ""): Map<String, Any?> {
     tls["enabled"] = true
     val serverName = sni.ifBlank { defaultSni }
     if (serverName.isNotBlank()) tls["server_name"] = serverName
+    if (disableSNI) tls["disable_sni"] = true
     val pinned = if (runCatching { DataStore.certSha256Pinning }.getOrDefault(true)) {
         normalizeHysteriaPinSha256(certSha256)
     } else {
@@ -191,7 +194,7 @@ fun buildSingBoxOutboundLxBean(bean: LxBean): SingBoxOptions.SingBoxOption {
                 }
             if (addresses.isNotEmpty()) map["address"] = addresses
             if ((bean.mtu ?: 0) > 0) map["mtu"] = bean.mtu
-            if (bean.sni.isNotBlank() || bean.insecure || bean.certSha256.isNotBlank()) map["tls"] = bean.tlsMap()
+            if (bean.sni.isNotBlank() || bean.insecure || bean.certSha256.isNotBlank() || bean.disableSNI) map["tls"] = bean.tlsMap()
         }
         "openvpn" -> {
             isEndpoint = true

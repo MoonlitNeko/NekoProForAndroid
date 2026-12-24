@@ -34,6 +34,8 @@ public abstract class StandardV2RayBean extends AbstractBean {
 
     public Boolean allowInsecure;
 
+    public Boolean disableSNI;
+
     // --------------------------------------- reality
 
 
@@ -125,6 +127,7 @@ public abstract class StandardV2RayBean extends AbstractBean {
 
         if (wsMaxEarlyData == null) wsMaxEarlyData = 0;
         if (allowInsecure == null) allowInsecure = false;
+        if (disableSNI == null) disableSNI = false;
         if (packetEncoding == null) packetEncoding = 0;
 
         if (realityPubKey == null) realityPubKey = "";
@@ -155,7 +158,7 @@ public abstract class StandardV2RayBean extends AbstractBean {
 
     @Override
     public void serialize(ByteBufferOutput output) {
-        output.writeInt(13);
+        output.writeInt(14);
         super.serialize(output);
         output.writeString(uuid);
         output.writeString(encryption);
@@ -240,6 +243,8 @@ public abstract class StandardV2RayBean extends AbstractBean {
         output.writeInt(muxBrutalDownMbps);
         // v13
         output.writeInt(realitySupportX25519MLKEM768 == null ? -1 : (realitySupportX25519MLKEM768 ? 1 : 0));
+        // v14
+        output.writeBoolean(disableSNI != null && disableSNI);
     }
 
     @Override
@@ -396,6 +401,8 @@ public abstract class StandardV2RayBean extends AbstractBean {
         } else {
             realitySupportX25519MLKEM768 = null;
         }
+        // v14
+        disableSNI = version >= 14 && input.readBoolean();
 
         // Note: xhttp fields are read in the switch case above when version >= 4
         // Note: kcp fields are read in the switch case above when version >= 6

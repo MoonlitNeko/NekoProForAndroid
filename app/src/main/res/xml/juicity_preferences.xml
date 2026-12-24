@@ -33,6 +33,11 @@
             app:key="serverSNI"
             app:title="@string/sni"
             app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat
+            app:icon="@drawable/ic_baseline_fingerprint_24"
+            app:key="serverDisableSNI"
+            app:summary="握手不发送 SNI，证书仍按 SNI 域名验证；靠 SNI 分流的服务器可能连不上"
+            app:title="@string/tuic_disable_sni" />
         <EditTextPreference
             app:icon="@drawable/ic_baseline_push_pin_24"
             app:key="serverPinnedCertChainSha256"

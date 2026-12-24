@@ -31,6 +31,7 @@ class HysteriaSettingsActivity : ProfileSettingsActivity<HysteriaBean>() {
         DataStore.serverCertificates = caText
         DataStore.serverPinSha256 = pinSha256 ?: ""
         DataStore.serverAllowInsecure = allowInsecure
+        DataStore.serverDisableSNI = disableSNI ?: false
         DataStore.serverUploadSpeed = uploadMbps
         DataStore.serverDownloadSpeed = downloadMbps
         DataStore.serverStreamReceiveWindow = streamReceiveWindow
@@ -54,6 +55,7 @@ class HysteriaSettingsActivity : ProfileSettingsActivity<HysteriaBean>() {
         caText = DataStore.serverCertificates
         pinSha256 = DataStore.serverPinSha256
         allowInsecure = DataStore.serverAllowInsecure
+        disableSNI = DataStore.serverDisableSNI
         uploadMbps = DataStore.serverUploadSpeed
         downloadMbps = DataStore.serverDownloadSpeed
         streamReceiveWindow = DataStore.serverStreamReceiveWindow

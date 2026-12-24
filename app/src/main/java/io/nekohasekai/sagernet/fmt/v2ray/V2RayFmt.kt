@@ -252,6 +252,9 @@ fun StandardV2RayBean.parseDuckSoft(url: HttpUrl, defaultName: String? = null) {
             url.queryParameter("sni")?.let {
                 sni = it
             }
+            (url.queryParameter("disable_sni") ?: url.queryParameter("disable-sni"))?.let {
+                disableSNI = it == "1" || it == "true"
+            }
             url.queryParameter("host")?.let {
                 if (sni.isNullOrBlank()) sni = it
             }
@@ -686,6 +689,9 @@ fun StandardV2RayBean.toUriVMessVLESSTrojan(isTrojan: Boolean): String {
                 if (allowInsecure) {
                     builder.addQueryParameter("allowInsecure", "1")
                 }
+                if (disableSNI == true) {
+                    builder.addQueryParameter("disable_sni", "1")
+                }
                 if (utlsFingerprint.isNotBlank()) {
                     builder.addQueryParameter("fp", utlsFingerprint)
                 }
@@ -915,6 +921,8 @@ fun buildSingBoxOutboundTLS(bean: StandardV2RayBean): OutboundTLSOptions? {
         if (pinnedCertSha256.isNotEmpty()) certificate_sha256 = pinnedCertSha256
         val trimmedSni = bean.sni?.trim()
         server_name = trimmedSni.takeIf { !it.isNullOrBlank() } ?: bean.serverAddress?.trim()
+        // Reality 不支持 disable_sni（内核会报错），有 Reality 公钥时不生成
+        disable_sni = bean.disableSNI == true && bean.realityPubKey.isNullOrBlank()
         if (bean.alpn.isNotBlank()) {
             // 当传输协议为WebSocket时，过滤掉h2和h3
             val alpnList = bean.alpn.listByLineOrComma()

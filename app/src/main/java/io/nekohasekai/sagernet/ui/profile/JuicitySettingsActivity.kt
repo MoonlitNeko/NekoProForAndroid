@@ -23,6 +23,7 @@ class JuicitySettingsActivity : ProfileSettingsActivity<JuicityBean>() {
         DataStore.serverSNI = sni
         DataStore.serverPinnedCertChainSha256 = pinnedCertchainSha256
         DataStore.serverAllowInsecure = allowInsecure
+        DataStore.serverDisableSNI = disableSNI ?: false
     }
 
     override fun JuicityBean.serialize() {
@@ -34,6 +35,7 @@ class JuicitySettingsActivity : ProfileSettingsActivity<JuicityBean>() {
         sni = DataStore.serverSNI
         pinnedCertchainSha256 = DataStore.serverPinnedCertChainSha256
         allowInsecure = DataStore.serverAllowInsecure
+        disableSNI = DataStore.serverDisableSNI
     }
 
     override fun PreferenceFragmentCompat.createPreferences(

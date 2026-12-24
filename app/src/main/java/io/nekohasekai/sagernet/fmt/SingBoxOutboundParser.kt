@@ -128,6 +128,7 @@ fun parseSingBoxOutbound(json: JSONObject): AbstractBean? {
                 alpn = tls.alpn
                 caText = tls.certificates
                 allowInsecure = tls.allowInsecure
+                disableSNI = tls.disableSNI
             }
         }
 
@@ -152,6 +153,7 @@ fun parseSingBoxOutbound(json: JSONObject): AbstractBean? {
                 alpn = tls.alpn
                 caText = tls.certificates
                 allowInsecure = tls.allowInsecure
+                disableSNI = tls.disableSNI
                 if (normalizeHysteriaPinSha256(tls.certificateSha256).isNotEmpty()) {
                     pinSha256 = tls.certificateSha256
                 }
@@ -224,6 +226,7 @@ fun parseSingBoxOutbound(json: JSONObject): AbstractBean? {
                 realityShortId = tls.realityShortId
                 if (tls.enableECH) echConfig = tls.echConfig
                 allowInsecure = tls.allowInsecure
+                disableSNI = tls.disableSNI
             }
         }
 
@@ -245,6 +248,7 @@ fun parseSingBoxOutbound(json: JSONObject): AbstractBean? {
             password = json.getStr("password") ?: ""
             sni = tls?.sni ?: json.getStr("sni") ?: ""
             allowInsecure = tls?.allowInsecure ?: json.optBoolean("insecure", false)
+            disableSNI = tls?.disableSNI ?: false
             pinnedCertchainSha256 = json.getStr("pinned_certchain_sha256") ?: ""
         }
 
@@ -426,6 +430,7 @@ private fun StandardV2RayBean.applySingBoxTLS(tls: SingBoxTLSFields?) {
     enableECH = tls.enableECH
     echConfig = tls.echConfig
     echQueryServerName = tls.echQueryServerName
+    disableSNI = tls.disableSNI
 }
 
 // ---------------------------------------------------------------------------

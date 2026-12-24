@@ -29,6 +29,7 @@ public class HysteriaBean extends AbstractBean {
     public Integer uploadMbps;
     public Integer downloadMbps;
     public Boolean allowInsecure;
+    public Boolean disableSNI;
     public Integer streamReceiveWindow;
     public Integer connectionReceiveWindow;
     public Boolean disableMtuDiscovery;
@@ -68,6 +69,7 @@ public class HysteriaBean extends AbstractBean {
         if (caText == null) caText = "";
         if (pinSha256 == null) pinSha256 = "";
         if (allowInsecure == null) allowInsecure = false;
+        if (disableSNI == null) disableSNI = false;
 
         if (protocolVersion == 1) {
             if (uploadMbps == null) uploadMbps = 10;
@@ -86,7 +88,7 @@ public class HysteriaBean extends AbstractBean {
 
     @Override
     public void serialize(ByteBufferOutput output) {
-        output.writeInt(9);
+        output.writeInt(10);
         super.serialize(output);
 
         output.writeInt(protocolVersion);
@@ -110,6 +112,7 @@ public class HysteriaBean extends AbstractBean {
         output.writeString(serverPorts);
         output.writeString(obfsType);
         output.writeString(pinSha256);
+        output.writeBoolean(disableSNI != null && disableSNI);
     }
 
     @Override
@@ -164,6 +167,7 @@ public class HysteriaBean extends AbstractBean {
         } else {
             pinSha256 = "";
         }
+        disableSNI = version >= 10 && input.readBoolean();
     }
 
     @Override

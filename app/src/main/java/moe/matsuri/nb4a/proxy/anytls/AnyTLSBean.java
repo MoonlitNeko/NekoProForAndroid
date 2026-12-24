@@ -30,6 +30,7 @@ public class AnyTLSBean extends AbstractBean {
     public String certificates;
     public String utlsFingerprint;
     public Boolean allowInsecure;
+    public Boolean disableSNI;
     // In sing-box, this seemed can be used with REALITY.
     // But even mihomo appended many options, it still not provide REALITY.
     // https://github.com/anytls/anytls-go/blob/4636d90462fa21a510420512d7706a9acf69c7b9/docs/faq.md?plain=1#L25-L37
@@ -49,6 +50,7 @@ public class AnyTLSBean extends AbstractBean {
         if (certificates == null) certificates = "";
         if (utlsFingerprint == null) utlsFingerprint = "";
         if (allowInsecure == null) allowInsecure = false;
+        if (disableSNI == null) disableSNI = false;
         if (echConfig == null) echConfig = "";
         if (realityPubKey == null) realityPubKey = "";
         if (realityShortId == null) realityShortId = "";
@@ -58,7 +60,7 @@ public class AnyTLSBean extends AbstractBean {
 
     @Override
     public void serialize(ByteBufferOutput output) {
-        output.writeInt(2);
+        output.writeInt(3);
         super.serialize(output);
         output.writeString(password);
         output.writeString(sni);
@@ -71,6 +73,7 @@ public class AnyTLSBean extends AbstractBean {
         output.writeString(realityShortId);
         output.writeString(clientCertificate);
         output.writeString(clientKey);
+        output.writeBoolean(disableSNI != null && disableSNI);
     }
 
     @Override
@@ -98,6 +101,7 @@ public class AnyTLSBean extends AbstractBean {
             clientCertificate = "";
             clientKey = "";
         }
+        disableSNI = version >= 3 && input.readBoolean();
     }
 
     @NotNull

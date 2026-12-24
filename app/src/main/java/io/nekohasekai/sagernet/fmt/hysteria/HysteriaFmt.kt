@@ -141,6 +141,9 @@ fun parseHysteria2(url: String): HysteriaBean {
         link.queryParamIgnoreCase("sni", "peer")?.takeIf { it.isNotBlank() }?.also {
             sni = it
         }
+        link.queryParamIgnoreCase("disable_sni", "disable-sni")?.also {
+            disableSNI = parseBoolFlag(it)
+        }
         link.queryParamIgnoreCase("insecure", "allowInsecure", "allow_insecure", "skip-cert-verify", "skip_cert_verify")?.also {
             allowInsecure = parseBoolFlag(it)
         }
@@ -196,6 +199,9 @@ fun HysteriaBean.toUri(): String {
     }
     if (allowInsecure == true) {
         builder.addQueryParameter("insecure", "1")
+    }
+    if (disableSNI == true) {
+        builder.addQueryParameter("disable_sni", "1")
     }
     if (protocolVersion == 1) {
         if (!sni.isNullOrBlank()) {
@@ -377,6 +383,7 @@ fun buildSingBoxOutboundHysteriaBean(bean: HysteriaBean): SingBoxOptions.SingBox
                 if (!effectiveSni.isNullOrBlank()) {
                     server_name = effectiveSni
                 }
+                disable_sni = bean.disableSNI == true
                 if (!bean.alpn.isNullOrBlank()) {
                     alpn = bean.alpn.listByLineOrComma()
                 } else {
@@ -446,6 +453,7 @@ fun buildSingBoxOutboundHysteriaBean(bean: HysteriaBean): SingBoxOptions.SingBox
                 if (!effectiveSni.isNullOrBlank()) {
                     server_name = effectiveSni
                 }
+                disable_sni = bean.disableSNI == true
                 if (!bean.alpn.isNullOrBlank()) {
                     alpn = bean.alpn.listByLineOrComma()
                 } else {

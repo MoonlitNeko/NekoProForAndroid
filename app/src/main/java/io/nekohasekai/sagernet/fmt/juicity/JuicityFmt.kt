@@ -24,6 +24,9 @@ fun parseJuicity(url: String): JuicityBean {
         link.queryParameter("sni")?.let {
             sni = it
         }
+        (link.queryParameter("disable_sni") ?: link.queryParameter("disable-sni"))?.let {
+            disableSNI = it == "1" || it == "true"
+        }
         link.queryParameter("pinned_certchain_sha256")?.let {
             normalizePinnedCertChainHash(it)?.let { hash ->
                 pinnedCertchainSha256 = hash
@@ -49,6 +52,9 @@ fun JuicityBean.toUri(): String {
     if (allowInsecure) {
         builder.addQueryParameter("allow_insecure", "1")
     }
+    if (disableSNI == true) {
+        builder.addQueryParameter("disable_sni", "1")
+    }
     if (name.isNotBlank()) {
         builder.encodedFragment(name.urlSafe())
     }
@@ -70,6 +76,7 @@ fun buildSingBoxOutboundJuicityBean(bean: JuicityBean): Outbound_JuicityOptions 
             if (bean.sni.isNotBlank()) {
                 server_name = bean.sni
             }
+            disable_sni = bean.disableSNI == true
             insecure = bean.allowInsecure || DataStore.globalAllowInsecure || bean.pinnedCertchainSha256.isNotBlank()
         }
 

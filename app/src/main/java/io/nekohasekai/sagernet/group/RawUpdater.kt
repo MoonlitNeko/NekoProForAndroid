@@ -618,6 +618,7 @@ object RawUpdater : GroupUpdater() {
                                 sni = proxy["sni"]?.toString()
                                 name = proxy["name"]?.toString()
                                 allowInsecure = parseYamlBool(proxy["skip-cert-verify"])
+                                disableSNI = parseYamlBool(proxy["disable-sni"])
                             })
                         }
 
@@ -747,6 +748,9 @@ object RawUpdater : GroupUpdater() {
                                     }
 
                                     "servername", "sni" -> bean.sni = opt.value?.toString()
+
+                                    "disable-sni" -> bean.disableSNI =
+                                        parseYamlBool(opt.value)
 
                                     "alpn" -> bean.alpn =
                                         (opt.value as? List<Any>)?.joinToString("\n")
@@ -922,6 +926,8 @@ object RawUpdater : GroupUpdater() {
                                         opt.value as String
 
                                     "sni" -> bean.sni = opt.value.toString()
+                                    "disable-sni" -> bean.disableSNI =
+                                        parseYamlBool(opt.value)
                                     "skip-cert-verify" -> bean.allowInsecure =
                                         parseYamlBool(opt.value)
 
@@ -1043,6 +1049,9 @@ object RawUpdater : GroupUpdater() {
                                     "skip-cert-verify" -> bean.allowInsecure =
                                         parseYamlBool(opt.value)
 
+                                    "disable-sni" -> bean.disableSNI =
+                                        parseYamlBool(opt.value)
+
                                     "ca-str" -> bean.caText = opt.value.toString()
 
                                     "ca" -> opt.value.toString().takeIf { it.contains("BEGIN CERTIFICATE") }?.let {
@@ -1110,6 +1119,9 @@ object RawUpdater : GroupUpdater() {
                                     }
 
                                     "skip-cert-verify" -> bean.allowInsecure =
+                                        parseYamlBool(opt.value)
+
+                                    "disable-sni" -> bean.disableSNI =
                                         parseYamlBool(opt.value)
 
                                     "ca-str" -> bean.caText = opt.value.toString()
@@ -1209,6 +1221,7 @@ object RawUpdater : GroupUpdater() {
                                     "uuid" -> bean.uuid = opt.value.toString()
                                     "password" -> bean.password = opt.value.toString()
                                     "sni", "servername" -> bean.sni = opt.value.toString()
+                                    "disable-sni" -> bean.disableSNI = parseYamlBool(opt.value)
                                     "skip-cert-verify" -> bean.allowInsecure = parseYamlBool(opt.value)
                                     "pinned-certchain-sha256", "pin-cert" -> bean.pinnedCertchainSha256 = opt.value.toString()
                                 }
@@ -1226,6 +1239,7 @@ object RawUpdater : GroupUpdater() {
                                     "port" -> bean.serverPort = opt.value.toString().toIntOrNull() ?: 443
                                     "password" -> bean.password = opt.value.toString()
                                     "sni", "host" -> bean.sni = opt.value.toString()
+                                    "disable-sni" -> bean.disableSNI = parseYamlBool(opt.value)
                                     "version" -> bean.version = opt.value.toString().toIntOrNull() ?: 3
                                     "client-fingerprint", "fingerprint" -> bean.utlsFingerprint = opt.value.toString()
                                 }

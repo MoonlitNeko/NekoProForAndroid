@@ -32,6 +32,7 @@ fun buildSingBoxOutboundAnyTLSBean(
         tls = SingBoxOptions.OutboundTLSOptions().apply {
             enabled = true
             server_name = bean.sni.blankAsNull()
+            disable_sni = bean.disableSNI == true && bean.realityPubKey.isNullOrBlank()
             val pinnedCertSha256 = if (!runCatching { DataStore.certSha256Pinning }.getOrDefault(true) ||
                 bean.certificates.contains("BEGIN CERTIFICATE")
             ) {
@@ -109,6 +110,9 @@ fun AnyTLSBean.toUri(): String {
     if (!sni.isNullOrBlank()) {
         builder.addQueryParameter("sni", sni)
     }
+    if (disableSNI == true) {
+        builder.addQueryParameter("disable_sni", "1")
+    }
     if (!utlsFingerprint.isNullOrBlank()) {
         builder.addQueryParameter("fp", utlsFingerprint)
     }
@@ -132,6 +136,9 @@ fun parseAnytls(url: String): AnyTLSBean {
         name = link.fragment
         password = link.username
         sni = link.queryParameter("sni") ?: ""
+        (link.queryParameter("disable_sni") ?: link.queryParameter("disable-sni"))?.let {
+            disableSNI = it == "1" || it == "true"
+        }
         link.queryParameter("insecure")?.also {
             allowInsecure = it == "1" || it == "true"
         }

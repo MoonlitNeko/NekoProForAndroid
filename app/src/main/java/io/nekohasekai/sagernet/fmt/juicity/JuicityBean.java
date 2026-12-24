@@ -17,6 +17,7 @@ public class JuicityBean extends AbstractBean {
     public String sni;
     public String pinnedCertchainSha256;
     public Boolean allowInsecure;
+    public Boolean disableSNI;
 
     @Override
     public void initializeDefaultValues() {
@@ -26,17 +27,19 @@ public class JuicityBean extends AbstractBean {
         if (sni == null) sni = "";
         if (pinnedCertchainSha256 == null) pinnedCertchainSha256 = "";
         if (allowInsecure == null) allowInsecure = false;
+        if (disableSNI == null) disableSNI = false;
     }
 
     @Override
     public void serialize(ByteBufferOutput output) {
-        output.writeInt(1);
+        output.writeInt(2);
         super.serialize(output);
         output.writeString(uuid);
         output.writeString(password);
         output.writeString(sni);
         output.writeString(pinnedCertchainSha256);
         output.writeBoolean(allowInsecure);
+        output.writeBoolean(disableSNI != null && disableSNI);
     }
 
     @Override
@@ -48,6 +51,7 @@ public class JuicityBean extends AbstractBean {
         sni = input.readString();
         pinnedCertchainSha256 = input.readString();
         allowInsecure = input.readBoolean();
+        disableSNI = version >= 2 && input.readBoolean();
     }
 
     @NotNull

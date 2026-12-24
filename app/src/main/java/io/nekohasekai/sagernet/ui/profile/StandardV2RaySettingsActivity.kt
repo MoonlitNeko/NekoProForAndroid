@@ -184,7 +184,7 @@ abstract class StandardV2RaySettingsActivity : ProfileSettingsActivity<StandardV
         bindFetchCertSha256(
             address = { serverAddress.readStringFromCache() },
             port = { serverPort.readStringFromCache().toIntOrNull() ?: 443 },
-            sni = { sni.readStringFromCache().ifBlank { (host.preference as? EditTextPreference)?.text ?: "" } },
+            sni = { sni.readStringFromCache() },
             useQuic = false,
         ) { fp ->
             DataStore.profileCacheStore.putString(certificates.cacheName, fp)

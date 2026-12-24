@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - preview
     paths:
       - '.github/workflows/bootstrap.yml'
       - 'bootstrap/**'
@@ -12,7 +13,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: bootstrap-nekomax
+  group: bootstrap-nekomax-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -85,9 +86,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           PRE_VERSION=$(grep '^PRE_VERSION_NAME=' nb4a.properties | cut -d'=' -f2 | tr -d '\r\n')
+          PRE_FLAG=""
+          case "$PRE_VERSION" in *preview*) PRE_FLAG="--prerelease" ;; esac
           gh release create "v${PRE_VERSION}" dist/*.apk dist/sha256sums.txt \
             --title "NekoPro v${PRE_VERSION}" \
-            --notes-file bootstrap/RELEASE_NOTES.md \
+            --notes-file bootstrap/RELEASE_NOTES.md $PRE_FLAG \
              || {
             gh release upload "v${PRE_VERSION}" dist/*.apk dist/sha256sums.txt --clobber  
             gh release edit "v${PRE_VERSION}" \

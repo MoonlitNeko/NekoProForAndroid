@@ -113,7 +113,9 @@ fun buildSingBoxOutboundTuicBean(bean: TuicBean): SingBoxOptions.Outbound_TUICOp
                 certificate = bean.caText
             }
             disable_sni = bean.disableSNI
-            insecure = if (pinnedCertSha256.isNotEmpty()) false
+            // 禁用 SNI + 指纹同时开：insecure+pinning（见 V2Ray 处说明）
+            insecure = if (pinnedCertSha256.isNotEmpty() && bean.disableSNI) true
+                else if (pinnedCertSha256.isNotEmpty()) false
                 else bean.allowInsecure || DataStore.globalAllowInsecure
             enabled = true
         }

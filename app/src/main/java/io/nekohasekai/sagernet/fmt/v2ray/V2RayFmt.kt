@@ -916,7 +916,11 @@ fun buildSingBoxOutboundTLS(bean: StandardV2RayBean): OutboundTLSOptions? {
         } else {
             normalizeHysteriaPinSha256(bean.certificates)
         }
-        insecure = if (pinnedCertSha256.isNotEmpty()) false
+        // 禁用 SNI + 指纹：内核 QUIC/无 SNI 路径会先拿 IP 验证书
+        // （no IP SANs）而指纹校验没接管；生成 insecure+pinning，
+        // 指纹校验仍生效，只跳过域名/CA 校验。
+        insecure = if (pinnedCertSha256.isNotEmpty() && bean.disableSNI == true) true
+            else if (pinnedCertSha256.isNotEmpty()) false
             else bean.allowInsecure || runCatching { DataStore.globalAllowInsecure }.getOrDefault(false)
         if (pinnedCertSha256.isNotEmpty()) certificate_sha256 = pinnedCertSha256
         val trimmedSni = bean.sni?.trim()

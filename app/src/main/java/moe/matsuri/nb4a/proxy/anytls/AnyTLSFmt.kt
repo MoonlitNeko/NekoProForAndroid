@@ -40,7 +40,8 @@ fun buildSingBoxOutboundAnyTLSBean(
             } else {
                 normalizeHysteriaPinSha256(bean.certificates)
             }
-            insecure = if (pinnedCertSha256.isNotEmpty()) false
+            insecure = if (pinnedCertSha256.isNotEmpty() && bean.disableSNI == true) true
+                else if (pinnedCertSha256.isNotEmpty()) false
                 else bean.allowInsecure || globalAllowInsecure
             alpn = bean.alpn.blankAsNull()?.listByLineOrComma()
             if (pinnedCertSha256.isNotEmpty()) {

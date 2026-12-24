@@ -47,6 +47,7 @@ abstract class LxSettingsActivity(
     private val localId = pbm.add(PreferenceBinding(Type.Text, "localId"))
     private val remoteId = pbm.add(PreferenceBinding(Type.Text, "remoteId"))
     private val certSha256 = pbm.add(PreferenceBinding(Type.Text, "certSha256"))
+    private val disableSNI = pbm.add(PreferenceBinding(Type.Bool, "disableSNI"))
     private val extraJson = pbm.add(PreferenceBinding(Type.Text, "extraJson"))
 
     override fun LxBean.init() {

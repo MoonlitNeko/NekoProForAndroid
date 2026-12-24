@@ -38,10 +38,10 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.23"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.23"),
-    ("VERSION_CODE=632", "VERSION_CODE=663"),
-    ("LATEST_RELEASE_VERSION=26.12.12", "LATEST_RELEASE_VERSION=1.1.0.23"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.24"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.24"),
+    ("VERSION_CODE=632", "VERSION_CODE=664"),
+    ("LATEST_RELEASE_VERSION=26.12.12", "LATEST_RELEASE_VERSION=1.1.0.24"),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.9"),
 ])
 
@@ -1887,6 +1887,333 @@ patch("app/src/main/java/io/nekohasekai/sagernet/ui/profile/JuicitySettingsActiv
             findPreference<SwitchPreferenceCompat>(Key.SERVER_ALLOW_INSECURE)?.isChecked = false
         }"""),
 ])
+
+
+# 1.1.0.24: "disable SNI" switch for every TLS protocol that lacked it.
+# Upstream only TUIC had it. Now: VLESS/VMess/Trojan/HTTP + ShadowTLS
+# (StandardV2RayBean), Hysteria1/2, AnyTLS, Juicity, TrustTunnel/MASQUE
+# (LxBean overlay). Generation emits tls.disable_sni=true while keeping
+# server_name, so the core still verifies the certificate against that
+# name, it just does not send SNI in the handshake (lx core behaviour).
+# Reality does not support disable_sni (core errors), so it is not
+# emitted when a Reality public key is set. Naive is not given a fake
+# switch: the core rejects/clears disable_sni on naive outbound.
+# Trojan-Go runs through an external plugin core, also left alone.
+_sni_anchor = """        <EditTextPreference
+            app:icon="@drawable/ic_action_copyright"
+            app:key="%s"
+            app:title="@string/sni"
+            app:useSimpleSummaryProvider="true" />
+"""
+_sni_switch = """        <SwitchPreferenceCompat
+            app:icon="@drawable/ic_baseline_fingerprint_24"
+            app:key="%s"
+            app:summary="握手不发送 SNI，证书仍按 SNI 域名验证；靠 SNI 分流的服务器可能连不上"
+            app:title="@string/tuic_disable_sni" />
+"""
+for _xml, _sni_key, _key in [
+    ("app/src/main/res/xml/standard_v2ray_preferences.xml", "sni", "disableSNI"),
+    ("app/src/main/res/xml/anytls_preferences.xml", "sni", "disableSNI"),
+    ("app/src/main/res/xml/shadowtls_preferences.xml", "sni", "disableSNI"),
+    ("app/src/main/res/xml/hysteria_preferences.xml", "serverSNI", "serverDisableSNI"),
+    ("app/src/main/res/xml/juicity_preferences.xml", "serverSNI", "serverDisableSNI"),
+]:
+    patch(_xml, [(_sni_anchor % _sni_key,
+                  (_sni_anchor % _sni_key) + (_sni_switch % _key))])
+
+# --- beans: new disableSNI field, serialization version bump, old data ok
+patch("app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/StandardV2RayBean.java", [
+    ("    public Boolean allowInsecure;",
+     "    public Boolean allowInsecure;\n\n    public Boolean disableSNI;"),
+    ("        if (allowInsecure == null) allowInsecure = false;",
+     "        if (allowInsecure == null) allowInsecure = false;\n        if (disableSNI == null) disableSNI = false;"),
+    ("        output.writeInt(13);", "        output.writeInt(14);"),
+    ("        output.writeInt(realitySupportX25519MLKEM768 == null ? -1 : (realitySupportX25519MLKEM768 ? 1 : 0));",
+     "        output.writeInt(realitySupportX25519MLKEM768 == null ? -1 : (realitySupportX25519MLKEM768 ? 1 : 0));\n        // v14\n        output.writeBoolean(disableSNI != null && disableSNI);"),
+    ("""        } else {
+            realitySupportX25519MLKEM768 = null;
+        }""",
+     """        } else {
+            realitySupportX25519MLKEM768 = null;
+        }
+        // v14
+        disableSNI = version >= 14 && input.readBoolean();"""),
+])
+patch("app/src/main/java/io/nekohasekai/sagernet/fmt/hysteria/HysteriaBean.java", [
+    ("    public Boolean allowInsecure;",
+     "    public Boolean allowInsecure;\n    public Boolean disableSNI;"),
+    ("        if (allowInsecure == null) allowInsecure = false;",
+     "        if (allowInsecure == null) allowInsecure = false;\n        if (disableSNI == null) disableSNI = false;"),
+    ("        output.writeInt(9);", "        output.writeInt(10);"),
+    ("        output.writeString(pinSha256);",
+     "        output.writeString(pinSha256);\n        output.writeBoolean(disableSNI != null && disableSNI);"),
+    ("""        if (version >= 9) {
+            pinSha256 = input.readString();
+        } else {
+            pinSha256 = "";
+        }""",
+     """        if (version >= 9) {
+            pinSha256 = input.readString();
+        } else {
+            pinSha256 = "";
+        }
+        disableSNI = version >= 10 && input.readBoolean();"""),
+])
+patch("app/src/main/java/moe/matsuri/nb4a/proxy/anytls/AnyTLSBean.java", [
+    ("    public Boolean allowInsecure;",
+     "    public Boolean allowInsecure;\n    public Boolean disableSNI;"),
+    ("        if (allowInsecure == null) allowInsecure = false;",
+     "        if (allowInsecure == null) allowInsecure = false;\n        if (disableSNI == null) disableSNI = false;"),
+    ("        output.writeInt(2);", "        output.writeInt(3);"),
+    ("        output.writeString(clientKey);",
+     "        output.writeString(clientKey);\n        output.writeBoolean(disableSNI != null && disableSNI);"),
+    ("""        if (version >= 2) {
+            clientCertificate = input.readString();
+            clientKey = input.readString();
+        } else {
+            clientCertificate = "";
+            clientKey = "";
+        }""",
+     """        if (version >= 2) {
+            clientCertificate = input.readString();
+            clientKey = input.readString();
+        } else {
+            clientCertificate = "";
+            clientKey = "";
+        }
+        disableSNI = version >= 3 && input.readBoolean();"""),
+])
+patch("app/src/main/java/io/nekohasekai/sagernet/fmt/juicity/JuicityBean.java", [
+    ("    public Boolean allowInsecure;",
+     "    public Boolean allowInsecure;\n    public Boolean disableSNI;"),
+    ("        if (allowInsecure == null) allowInsecure = false;",
+     "        if (allowInsecure == null) allowInsecure = false;\n        if (disableSNI == null) disableSNI = false;"),
+    ("        output.writeInt(1);", "        output.writeInt(2);"),
+    ("        output.writeBoolean(allowInsecure);",
+     "        output.writeBoolean(allowInsecure);\n        output.writeBoolean(disableSNI != null && disableSNI);"),
+    ("        allowInsecure = input.readBoolean();",
+     "        allowInsecure = input.readBoolean();\n        disableSNI = version >= 2 && input.readBoolean();"),
+])
+
+# --- settings pages: bind the switch to the bean field
+for _f in ["app/src/main/java/io/nekohasekai/sagernet/ui/profile/StandardV2RaySettingsActivity.kt",
+           "app/src/main/java/moe/matsuri/nb4a/proxy/anytls/AnyTLSSettingsActivity.kt",
+           "app/src/main/java/moe/matsuri/nb4a/proxy/shadowtls/ShadowTLSSettingsActivity.kt"]:
+    patch(_f, [
+        ('    private val allowInsecure = pbm.add(PreferenceBinding(Type.Bool, "allowInsecure"))',
+         '    private val allowInsecure = pbm.add(PreferenceBinding(Type.Bool, "allowInsecure"))\n    private val disableSNI = pbm.add(PreferenceBinding(Type.Bool, "disableSNI"))'),
+    ])
+patch("app/src/main/java/io/nekohasekai/sagernet/ui/profile/HysteriaSettingsActivity.kt", [
+    ("        DataStore.serverAllowInsecure = allowInsecure",
+     "        DataStore.serverAllowInsecure = allowInsecure\n        DataStore.serverDisableSNI = disableSNI ?: false"),
+    ("        allowInsecure = DataStore.serverAllowInsecure",
+     "        allowInsecure = DataStore.serverAllowInsecure\n        disableSNI = DataStore.serverDisableSNI"),
+])
+patch("app/src/main/java/io/nekohasekai/sagernet/ui/profile/JuicitySettingsActivity.kt", [
+    ("        DataStore.serverAllowInsecure = allowInsecure",
+     "        DataStore.serverAllowInsecure = allowInsecure\n        DataStore.serverDisableSNI = disableSNI ?: false"),
+    ("        allowInsecure = DataStore.serverAllowInsecure",
+     "        allowInsecure = DataStore.serverAllowInsecure\n        disableSNI = DataStore.serverDisableSNI"),
+])
+
+# --- config generation: tls.disable_sni, server_name kept for verification
+patch("app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/V2RayFmt.kt", [
+    ("        server_name = trimmedSni.takeIf { !it.isNullOrBlank() } ?: bean.serverAddress?.trim()",
+     "        server_name = trimmedSni.takeIf { !it.isNullOrBlank() } ?: bean.serverAddress?.trim()\n"
+     "        // Reality 不支持 disable_sni（内核会报错），有 Reality 公钥时不生成\n"
+     "        disable_sni = bean.disableSNI == true && bean.realityPubKey.isNullOrBlank()"),
+    ("""            url.queryParameter("sni")?.let {
+                sni = it
+            }""",
+     """            url.queryParameter("sni")?.let {
+                sni = it
+            }
+            (url.queryParameter("disable_sni") ?: url.queryParameter("disable-sni"))?.let {
+                disableSNI = it == "1" || it == "true"
+            }"""),
+    ("""                if (allowInsecure) {
+                    builder.addQueryParameter("allowInsecure", "1")
+                }""",
+     """                if (allowInsecure) {
+                    builder.addQueryParameter("allowInsecure", "1")
+                }
+                if (disableSNI == true) {
+                    builder.addQueryParameter("disable_sni", "1")
+                }"""),
+])
+patch("app/src/main/java/io/nekohasekai/sagernet/fmt/hysteria/HysteriaFmt.kt", [
+    # both Hy1 and Hy2 TLS blocks share this exact text; replace() hits both
+    ("""                val effectiveSni = bean.sni?.takeIf { it.isNotBlank() } ?: bean.serverAddress
+                if (!effectiveSni.isNullOrBlank()) {
+                    server_name = effectiveSni
+                }""",
+     """                val effectiveSni = bean.sni?.takeIf { it.isNotBlank() } ?: bean.serverAddress
+                if (!effectiveSni.isNullOrBlank()) {
+                    server_name = effectiveSni
+                }
+                disable_sni = bean.disableSNI == true"""),
+    ("""        link.queryParamIgnoreCase("sni", "peer")?.takeIf { it.isNotBlank() }?.also {
+            sni = it
+        }""",
+     """        link.queryParamIgnoreCase("sni", "peer")?.takeIf { it.isNotBlank() }?.also {
+            sni = it
+        }
+        link.queryParamIgnoreCase("disable_sni", "disable-sni")?.also {
+            disableSNI = parseBoolFlag(it)
+        }"""),
+    ("""    if (allowInsecure == true) {
+        builder.addQueryParameter("insecure", "1")
+    }""",
+     """    if (allowInsecure == true) {
+        builder.addQueryParameter("insecure", "1")
+    }
+    if (disableSNI == true) {
+        builder.addQueryParameter("disable_sni", "1")
+    }"""),
+])
+patch("app/src/main/java/moe/matsuri/nb4a/proxy/anytls/AnyTLSFmt.kt", [
+    ("            server_name = bean.sni.blankAsNull()",
+     "            server_name = bean.sni.blankAsNull()\n"
+     "            disable_sni = bean.disableSNI == true && bean.realityPubKey.isNullOrBlank()"),
+    ("""        sni = link.queryParameter("sni") ?: ""
+""",
+     """        sni = link.queryParameter("sni") ?: ""
+        (link.queryParameter("disable_sni") ?: link.queryParameter("disable-sni"))?.let {
+            disableSNI = it == "1" || it == "true"
+        }
+"""),
+    ("""    if (!sni.isNullOrBlank()) {
+        builder.addQueryParameter("sni", sni)
+    }""",
+     """    if (!sni.isNullOrBlank()) {
+        builder.addQueryParameter("sni", sni)
+    }
+    if (disableSNI == true) {
+        builder.addQueryParameter("disable_sni", "1")
+    }"""),
+])
+patch("app/src/main/java/io/nekohasekai/sagernet/fmt/juicity/JuicityFmt.kt", [
+    ("""            if (bean.sni.isNotBlank()) {
+                server_name = bean.sni
+            }""",
+     """            if (bean.sni.isNotBlank()) {
+                server_name = bean.sni
+            }
+            disable_sni = bean.disableSNI == true"""),
+    ("""        link.queryParameter("sni")?.let {
+            sni = it
+        }""",
+     """        link.queryParameter("sni")?.let {
+            sni = it
+        }
+        (link.queryParameter("disable_sni") ?: link.queryParameter("disable-sni"))?.let {
+            disableSNI = it == "1" || it == "true"
+        }"""),
+    ("""    if (allowInsecure) {
+        builder.addQueryParameter("allow_insecure", "1")
+    }""",
+     """    if (allowInsecure) {
+        builder.addQueryParameter("allow_insecure", "1")
+    }
+    if (disableSNI == true) {
+        builder.addQueryParameter("disable_sni", "1")
+    }"""),
+])
+
+# --- sing-box JSON subscription: tls.disable_sni into every TLS bean
+patch("app/src/main/java/io/nekohasekai/sagernet/fmt/SingBoxOutboundParser.kt", [
+    ("""    enableECH = tls.enableECH
+    echConfig = tls.echConfig
+    echQueryServerName = tls.echQueryServerName""",
+     """    enableECH = tls.enableECH
+    echConfig = tls.echConfig
+    echQueryServerName = tls.echQueryServerName
+    disableSNI = tls.disableSNI"""),
+    # hysteria + hysteria2 blocks share this shape
+    ("""                sni = tls.sni
+                alpn = tls.alpn
+                caText = tls.certificates
+                allowInsecure = tls.allowInsecure""",
+     """                sni = tls.sni
+                alpn = tls.alpn
+                caText = tls.certificates
+                allowInsecure = tls.allowInsecure
+                disableSNI = tls.disableSNI"""),
+    ("""                if (tls.enableECH) echConfig = tls.echConfig
+                allowInsecure = tls.allowInsecure""",
+     """                if (tls.enableECH) echConfig = tls.echConfig
+                allowInsecure = tls.allowInsecure
+                disableSNI = tls.disableSNI"""),
+    ("""            allowInsecure = tls?.allowInsecure ?: json.optBoolean("insecure", false)
+            pinnedCertchainSha256""",
+     """            allowInsecure = tls?.allowInsecure ?: json.optBoolean("insecure", false)
+            disableSNI = tls?.disableSNI ?: false
+            pinnedCertchainSha256"""),
+])
+
+# TUIC block already had disableSNI; the shared-shape patch above added a
+# duplicate line there, collapse it.
+patch("app/src/main/java/io/nekohasekai/sagernet/fmt/SingBoxOutboundParser.kt", [
+    ("                disableSNI = tls.disableSNI\n                disableSNI = tls.disableSNI",
+     "                disableSNI = tls.disableSNI"),
+])
+
+# --- Clash YAML subscription: disable-sni
+patch("app/src/main/java/io/nekohasekai/sagernet/group/RawUpdater.kt", [
+    ("""                                sni = proxy["sni"]?.toString()
+                                name = proxy["name"]?.toString()
+                                allowInsecure = parseYamlBool(proxy["skip-cert-verify"])""",
+     """                                sni = proxy["sni"]?.toString()
+                                name = proxy["name"]?.toString()
+                                allowInsecure = parseYamlBool(proxy["skip-cert-verify"])
+                                disableSNI = parseYamlBool(proxy["disable-sni"])"""),
+    ("""                                    "servername", "sni" -> bean.sni = opt.value?.toString()""",
+     """                                    "servername", "sni" -> bean.sni = opt.value?.toString()
+
+                                    "disable-sni" -> bean.disableSNI =
+                                        parseYamlBool(opt.value)"""),
+    ("""                                    "sni" -> bean.sni = opt.value.toString()
+                                    "skip-cert-verify" -> bean.allowInsecure =
+                                        parseYamlBool(opt.value)
+
+                                    "alpn" -> {
+                                        val alpn = (opt.value as? (List<String>))
+                                        bean.alpn = alpn?.joinToString("\\n")
+                                    }
+                                    "client-certificate\"""",
+     """                                    "sni" -> bean.sni = opt.value.toString()
+                                    "disable-sni" -> bean.disableSNI =
+                                        parseYamlBool(opt.value)
+                                    "skip-cert-verify" -> bean.allowInsecure =
+                                        parseYamlBool(opt.value)
+
+                                    "alpn" -> {
+                                        val alpn = (opt.value as? (List<String>))
+                                        bean.alpn = alpn?.joinToString("\\n")
+                                    }
+                                    "client-certificate\""""),
+    # hysteria1 + hysteria2 share sni/skip shape with following ca-str
+    ("""                                    "skip-cert-verify" -> bean.allowInsecure =
+                                        parseYamlBool(opt.value)
+
+                                    "ca-str\"""",
+     """                                    "skip-cert-verify" -> bean.allowInsecure =
+                                        parseYamlBool(opt.value)
+
+                                    "disable-sni" -> bean.disableSNI =
+                                        parseYamlBool(opt.value)
+
+                                    "ca-str\""""),
+    ("""                                    "sni", "servername" -> bean.sni = opt.value.toString()
+                                    "skip-cert-verify" -> bean.allowInsecure = parseYamlBool(opt.value)""",
+     """                                    "sni", "servername" -> bean.sni = opt.value.toString()
+                                    "disable-sni" -> bean.disableSNI = parseYamlBool(opt.value)
+                                    "skip-cert-verify" -> bean.allowInsecure = parseYamlBool(opt.value)"""),
+    ("""                                    "sni", "host" -> bean.sni = opt.value.toString()""",
+     """                                    "sni", "host" -> bean.sni = opt.value.toString()
+                                    "disable-sni" -> bean.disableSNI = parseYamlBool(opt.value)"""),
+])
+
 
 PY
 

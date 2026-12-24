@@ -155,6 +155,43 @@ patch("app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt", [
      "            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))"),
 ])
 
+# 1.1.0.26: custom title (long-press drawer brand to edit, like 3rd-party TG)
+patch("app/src/main/java/io/nekohasekai/sagernet/database/DataStore.kt", [
+    ('    var customThemeColor by configurationStore.int("custom_theme_color") { 0x00E676 }',
+     '    var customThemeColor by configurationStore.int("custom_theme_color") { 0x00E676 }\n    var customTitle by configurationStore.string("custom_title") { "" }'),
+])
+patch("app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt", [
+    ("        setContentView(binding.root)",
+     "        setContentView(binding.root)\n"
+     "        // 自定义标题：长按侧边栏标题修改\n"
+     "        run {\n"
+     "            val brands = listOf(binding.drawerBrand, binding.drawerBrandBlack)\n"
+     "            fun applyTitle() {\n"
+     "                val t = DataStore.customTitle\n"
+     "                brands.forEach { it.text = if (t.isNotBlank()) t else \"🎅 NekoPro ❄️ 🎄\" }\n"
+     "            }\n"
+     "            applyTitle()\n"
+     "            brands.forEach { brand ->\n"
+     "                brand.setOnLongClickListener {\n"
+     "                    val input = android.widget.EditText(this).apply {\n"
+     "                        setText(DataStore.customTitle)\n"
+     "                        hint = \"🎅 NekoPro ❄️ 🎄\"\n"
+     "                    }\n"
+     "                    MaterialAlertDialogBuilder(this)\n"
+     "                        .setTitle(\"自定义标题\")\n"
+     "                        .setView(input)\n"
+     "                        .setPositiveButton(android.R.string.ok) { _, _ ->\n"
+     "                            DataStore.customTitle = input.text.toString().trim()\n"
+     "                            applyTitle()\n"
+     "                        }\n"
+     "                        .setNegativeButton(android.R.string.cancel, null)\n"
+     "                        .show()\n"
+     "                    true\n"
+     "                }\n"
+     "            }\n"
+     "        }"),
+])
+
 # --- lx extra protocols: TrustTunnel/MASQUE/OpenVPN/OpenConnect/IKEv2 ---
 # Kernel registration whitelist (libcore/box_include.go)
 patch("libcore/box_include.go", [

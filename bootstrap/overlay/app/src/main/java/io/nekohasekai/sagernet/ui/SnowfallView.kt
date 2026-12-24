@@ -69,6 +69,20 @@ class SnowfallView @JvmOverloads constructor(
             paint.alpha = f.alpha
             canvas.drawCircle(drawX, f.y, f.radius, paint)
         }
+        // 🎅 Santa sleigh with reindeer crossing the top periodically
+        val cycle = 18f
+        val progress = (t % cycle) / cycle
+        if (progress < 0.45f) {
+            val density = resources.displayMetrics.density
+            val sleighPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = 30f * density
+            }
+            val text = "🦌🦌🛷🎅"
+            val textWidth = sleighPaint.measureText(text)
+            val sx = width + textWidth - (width + textWidth * 2) * (progress / 0.45f)
+            val sy = 64f * density + sin(t * 2.2f) * 6f * density
+            canvas.drawText(text, sx, sy, sleighPaint)
+        }
         postInvalidateOnAnimation()
     }
 }

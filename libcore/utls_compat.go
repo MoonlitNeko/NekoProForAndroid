@@ -78,17 +78,17 @@ func sanitizeUTLSFingerprints(outbounds []option.Outbound) {
 	}
 }
 
-func filterInvalidUTLSReferences(groupTag string, members *[]option.OutboundReference, invalid map[string]*option.Outbound) {
-	if !slices.ContainsFunc(*members, func(ref option.OutboundReference) bool { return invalid[ref.Tag] == nil }) {
+func filterInvalidUTLSReferences(groupTag string, members *[]string, invalid map[string]*option.Outbound) {
+	if !slices.ContainsFunc(*members, func(ref string) bool { return invalid[ref] == nil }) {
 		// Never allow an empty group to turn into a direct connection.
 		return
 	}
-	*members = slices.DeleteFunc(*members, func(ref option.OutboundReference) bool {
-		bad := invalid[ref.Tag]
+	*members = slices.DeleteFunc(*members, func(ref string) bool {
+		bad := invalid[ref]
 		if bad == nil {
 			return false
 		}
-		log.Printf("Skipping outbound %q in %q: unsupported uTLS fingerprint", ref.Tag, groupTag)
+		log.Printf("Skipping outbound %q in %q: unsupported uTLS fingerprint", ref, groupTag)
 		bad.Type, bad.Options = constant.TypeBlock, &option.StubOptions{}
 		return true
 	})

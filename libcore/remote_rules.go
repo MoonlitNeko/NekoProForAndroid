@@ -58,7 +58,6 @@ func prepareManagedRules(sets []option.RuleSet) (out []remoteRule, err error) {
 		opt := rs.RemoteOptions
 		if rs.Type != C.RuleSetTypeRemote || len(rs.Tag) != 1 || opt.InitialPath == "" ||
 			opt.InitialPath != RemoteRulePath(rs.Tag[0], opt.URL) ||
-			len(opt.DownloadDetour.Parameters) > 0 ||
 			(opt.HTTPClient != nil && !opt.HTTPClient.IsEmpty()) {
 			continue
 		}
@@ -80,7 +79,7 @@ func prepareManagedRules(sets []option.RuleSet) (out []remoteRule, err error) {
 		} else if e != nil {
 			return nil, e
 		}
-		out = append(out, remoteRule{rs.Tag[0], opt.URL, path, opt.DownloadDetour.Tag, time.Duration(opt.UpdateInterval)})
+		out = append(out, remoteRule{rs.Tag[0], opt.URL, path, opt.DownloadDetour, time.Duration(opt.UpdateInterval)})
 		rs.Type = C.RuleSetTypeLocal
 		rs.LocalOptions.Path = path
 		rs.RemoteOptions = option.RemoteRuleSet{}

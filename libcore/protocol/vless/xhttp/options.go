@@ -74,7 +74,7 @@ type V2RayXHTTPDownloadOptions struct {
 	V2RayXHTTPBaseOptions
 	option.ServerOptions
 	option.OutboundTLSOptionsContainer
-	Detour option.OutboundReference `json:"detour,omitzero"`
+	Detour string `json:"detour,omitempty" reference:"outbound"`
 }
 
 func (c *V2RayXHTTPBaseOptions) GetNormalizedSessionPlacement() string {

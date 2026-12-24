@@ -95,17 +95,13 @@ func NewClient(ctx context.Context, dialer N.Dialer, serverAddr M.Socksaddr, opt
 	if options.Download != nil {
 		options2 := options.Download
 		dialer2 := dialer
-		if options2.Detour.Tag != "" {
+		if options2.Detour != "" {
 			outboundManager := service.FromContext[adapter.OutboundManager](ctx)
 			if outboundManager == nil {
 				cancel()
 				return nil, E.New("missing outbound manager")
 			}
-			dialer2, err = sbDialer.NewDetour(outboundManager, options2.Detour, false)
-			if err != nil {
-				cancel()
-				return nil, err
-			}
+			dialer2 = sbDialer.NewDetour(outboundManager, options2.Detour, false) // lx rc.9: NewDetour returns only the dialer
 		}
 		dest2 := options2.ServerOptions.Build()
 		var tlsConfig2 tls.Config

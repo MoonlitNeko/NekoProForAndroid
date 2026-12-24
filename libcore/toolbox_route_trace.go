@@ -609,14 +609,9 @@ func (b *BoxInstance) resolveOutboundChain(tag string, network string) []routeTr
 	return chain
 }
 
-func (b *BoxInstance) resolveOutboundReferenceTag(ref option.OutboundReference) string {
-	if len(ref.Parameters) > 0 && b != nil && b.Box != nil && b.Outbound() != nil {
-		var resolved string
-		if err := b.Outbound().BindReference(ref, &resolved); err == nil && resolved != "" {
-			return resolved
-		}
-	}
-	return ref.Tag
+// lx rc.9 references are plain tags, nothing to resolve.
+func (b *BoxInstance) resolveOutboundReferenceTag(ref string) string {
+	return ref
 }
 
 func ruleActionSummary(action option.RuleAction) (string, string, bool) {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -17,7 +16,6 @@ import (
 	"github.com/sagernet/sing-box/common/interrupt"
 	singUrltest "github.com/sagernet/sing-box/common/urltest"
 	"github.com/sagernet/sing-box/log"
-	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing/common"
 	E "github.com/sagernet/sing/common/exceptions"
 	M "github.com/sagernet/sing/common/metadata"
@@ -160,9 +158,7 @@ func NewAutoSelect(ctx context.Context, router adapter.Router, logger log.Contex
 	if err != nil {
 		return nil, err
 	}
-	hasParamOutbound := slices.ContainsFunc(options.Outbounds, func(ref option.OutboundReference) bool {
-		return len(ref.Parameters) > 0
-	})
+	hasParamOutbound := false // lx rc.9: no parameterized outbound references
 
 	history := service.PtrFromContext[singUrltest.HistoryStorage](ctx)
 	if history == nil {
@@ -170,25 +166,7 @@ func NewAutoSelect(ctx context.Context, router adapter.Router, logger log.Contex
 	}
 
 	cfg := options.normalized()
-	hasParamTier := false
-	if len(options.Tiers) > 0 {
-		boundTiers := make([][]string, len(options.Tiers))
-		for i, tierRefs := range options.Tiers {
-			if len(tierRefs) == 0 {
-				continue
-			}
-			boundTiers[i] = make([]string, len(tierRefs))
-			for j, ref := range tierRefs {
-				if len(ref.Parameters) > 0 {
-					hasParamTier = true
-				}
-				if err := adapter.BindOutboundReference(ctx, ref, &boundTiers[i][j]); err != nil {
-					return nil, E.Cause(err, "tiers[", i, "][", j, "]")
-				}
-			}
-		}
-		cfg.tiers = boundTiers
-	}
+	hasParamTier := false // lx rc.9: tiers are plain tags, normalized() copied them
 
 	var passive *passiveTracker
 	if cfg.learnFromConnections || cfg.siteTTL > 0 {

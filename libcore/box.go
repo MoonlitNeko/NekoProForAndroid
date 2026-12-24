@@ -94,95 +94,53 @@ type outboundRefKey struct {
 	parameters string
 }
 
-func makeOutboundRefKey(ref option.OutboundReference) outboundRefKey {
-	return outboundRefKey{
-		tag:        strings.TrimSpace(ref.Tag),
-		parameters: strings.TrimSpace(string(ref.Parameters)),
-	}
+func makeOutboundRefKey(ref string) outboundRefKey {
+	return outboundRefKey{tag: strings.TrimSpace(ref)}
 }
 
+// lx rc.9 WireGuard peers have no tags and there are no parameterized
+// references, so there is no peer-0 alias to canonicalize.
 func wireGuardPeer0Map(endpoints []option.Endpoint) map[string]string {
-	var peer0 map[string]string
-	for i, ep := range endpoints {
-		if ep.Type != constant.TypeWireGuard {
-			continue
-		}
-		wgOpt, ok := ep.Options.(*option.WireGuardEndpointOptions)
-		if !ok || wgOpt == nil || len(wgOpt.Peers) == 0 || wgOpt.Peers[0].Tag == "" {
-			continue
-		}
-		legacy := false
-		for _, peer := range wgOpt.Peers {
-			if peer.AllowedIPs != nil {
-				legacy = true
-				break
-			}
-		}
-		if legacy {
-			continue
-		}
-		epTag := ep.Tag
-		if epTag == "" {
-			epTag = F.ToString(i)
-		}
-		if peer0 == nil {
-			peer0 = make(map[string]string)
-		}
-		peer0[epTag] = wgOpt.Peers[0].Tag
-	}
-	return peer0
+	return nil
 }
 
-func canonicalOutboundRefKey(ref option.OutboundReference, wgPeer0 map[string]string) outboundRefKey {
-	key := makeOutboundRefKey(ref)
-	if key.parameters != "" && wgPeer0 != nil {
-		if peer0Tag := wgPeer0[key.tag]; peer0Tag != "" {
-			var params map[string]any
-			if err := json.Unmarshal(ref.Parameters, &params); err == nil && len(params) == 1 {
-				if p, ok := params["peer"].(string); ok && p == peer0Tag {
-					return outboundRefKey{tag: key.tag}
-				}
-			}
-		}
-	}
-	return key
+func canonicalOutboundRefKey(ref string, wgPeer0 map[string]string) outboundRefKey {
+	return makeOutboundRefKey(ref)
 }
 
-func deduplicateOutboundReferences(refs []option.OutboundReference, wgPeer0 map[string]string) []option.OutboundReference {
+func deduplicateOutboundReferences(refs []string, wgPeer0 map[string]string) []string {
 	if len(refs) == 0 {
-		return []option.OutboundReference{{Tag: "direct"}}
+		return []string{"direct"}
 	}
-	seen := make(map[outboundRefKey]struct{}, len(refs))
-	result := make([]option.OutboundReference, 0, len(refs))
+	seen := make(map[string]struct{}, len(refs))
+	result := make([]string, 0, len(refs))
 	for _, ref := range refs {
-		key := canonicalOutboundRefKey(ref, wgPeer0)
-		if key.tag == "" {
+		tag := strings.TrimSpace(ref)
+		if tag == "" {
 			continue
 		}
-		ref.Tag = key.tag
-		if _, ok := seen[key]; !ok {
-			seen[key] = struct{}{}
-			result = append(result, ref)
+		if _, ok := seen[tag]; !ok {
+			seen[tag] = struct{}{}
+			result = append(result, tag)
 		}
 	}
 	if len(result) == 0 {
-		return []option.OutboundReference{{Tag: "direct"}}
+		return []string{"direct"}
 	}
 	return result
 }
 
-func sanitizeDefaultReference(def option.OutboundReference, members []option.OutboundReference, wgPeer0 map[string]string) option.OutboundReference {
-	def.Tag = strings.TrimSpace(def.Tag)
-	if def.Tag == "" {
-		return option.OutboundReference{}
+func sanitizeDefaultReference(def string, members []string, wgPeer0 map[string]string) string {
+	def = strings.TrimSpace(def)
+	if def == "" {
+		return ""
 	}
-	defKey := canonicalOutboundRefKey(def, wgPeer0)
 	for _, ref := range members {
-		if canonicalOutboundRefKey(ref, wgPeer0) == defKey {
+		if strings.TrimSpace(ref) == def {
 			return def
 		}
 	}
-	return option.OutboundReference{}
+	return ""
 }
 
 func sanitizeOutbounds(outbounds []option.Outbound) {
@@ -238,7 +196,7 @@ func sanitizeOutboundsWithEndpoints(outbounds []option.Outbound, endpoints []opt
 		switch ob.Type {
 		case "direct":
 			if dirOpt, ok := ob.Options.(*option.DirectOutboundOptions); ok {
-				dirOpt.Detour = option.OutboundReference{}
+				dirOpt.Detour = ""
 			}
 		case "anytls":
 			if anyOpt, ok := ob.Options.(*option.AnyTLSOutboundOptions); ok {
@@ -297,7 +255,7 @@ func sanitizeOutboundsWithEndpoints(outbounds []option.Outbound, endpoints []opt
 			}
 		case "wireguard":
 			if wgOpt, ok := ob.Options.(*option.WireGuardEndpointOptions); ok {
-				if wgOpt.Detour.Tag != "" && wgOpt.ListenPort != 0 {
+				if wgOpt.Detour != "" && wgOpt.ListenPort != 0 {
 					wgOpt.ListenPort = 0
 				}
 			}
@@ -357,9 +315,9 @@ func sanitizeOutboundsWithEndpoints(outbounds []option.Outbound, endpoints []opt
 func ruleActionRefs(action option.RuleAction) (outboundTag, serverTag string) {
 	switch action.Action {
 	case "", constant.RuleActionTypeRoute:
-		outboundTag = action.RouteOptions.Outbound.Tag
+		outboundTag = action.RouteOptions.Outbound
 	case constant.RuleActionTypeBypass:
-		outboundTag = action.BypassOptions.Outbound.Tag
+		outboundTag = action.BypassOptions.Outbound
 	case constant.RuleActionTypeResolve:
 		serverTag = action.ResolveOptions.Server
 	}
@@ -447,9 +405,9 @@ func sanitizeConfigOptions(options *option.Options) {
 	}
 
 	if options.Route != nil {
-		if options.Route.Final.Tag != "" && !validOutbounds[options.Route.Final.Tag] {
-			log.Printf("sanitizeConfigOptions: clear missing route.final=%q", options.Route.Final.Tag)
-			options.Route.Final = option.OutboundReference{}
+		if options.Route.Final != "" && !validOutbounds[options.Route.Final] {
+			log.Printf("sanitizeConfigOptions: clear missing route.final=%q", options.Route.Final)
+			options.Route.Final = ""
 		}
 		if len(options.Route.Rules) > 0 {
 			keptRouteRules := options.Route.Rules[:0]

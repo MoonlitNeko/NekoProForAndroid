@@ -17,7 +17,6 @@ import (
 	"github.com/sagernet/sing-box/common/urltest"
 	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/log"
-	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing-box/protocol/group"
 	"github.com/sagernet/sing/common"
 	"github.com/sagernet/sing/common/batch"
@@ -31,7 +30,7 @@ import (
 )
 
 type URLTestOptions struct {
-	Outbounds                 []option.OutboundReference `json:"outbounds"`
+	Outbounds                 []string           `json:"outbounds" reference:"outbound"`
 	URL                       string                     `json:"url,omitempty"`
 	Interval                  badoption.Duration         `json:"interval,omitempty"`
 	Tolerance                 *uint16                    `json:"tolerance,omitempty"`
@@ -39,26 +38,20 @@ type URLTestOptions struct {
 	InterruptExistConnections bool                       `json:"interrupt_exist_connections,omitempty"`
 }
 
-// BindOutboundReferences binds plain and parameterized outbound references into a
-// single backing slice so OutboundManager.resolveReferences updates tags in place.
-func BindOutboundReferences(ctx context.Context, references []option.OutboundReference) ([]string, error) {
+// BindOutboundReferences validates plain outbound tag references (lx rc.9
+// has no parameterized references) and returns them as the member tag slice.
+func BindOutboundReferences(ctx context.Context, references []string) ([]string, error) {
 	if len(references) == 0 {
 		return nil, E.New("missing tags")
 	}
-	tags := make([]string, len(references))
 	seen := make(map[string]bool, len(references))
-	for i, reference := range references {
-		if len(reference.Parameters) == 0 {
-			if seen[reference.Tag] {
-				return nil, E.New("duplicate tag: ", reference.Tag)
-			}
-			seen[reference.Tag] = true
+	for _, reference := range references {
+		if seen[reference] {
+			return nil, E.New("duplicate tag: ", reference)
 		}
-		if err := adapter.BindOutboundReference(ctx, reference, &tags[i]); err != nil {
-			return nil, E.Cause(err, "outbounds[", i, "]")
-		}
+		seen[reference] = true
 	}
-	return tags, nil
+	return references, nil
 }
 
 func RegisterURLTest(registry *outbound.Registry) {

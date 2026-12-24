@@ -41,7 +41,7 @@ const TypeLoadBalance = "loadbalance"
 type LoadBalanceOptions struct {
 	option.URLTestOutboundOptions
 	Strategy string                   `json:"strategy,omitempty"`
-	Default  option.OutboundReference `json:"default,omitzero"`
+	Default  string `json:"default,omitempty" reference:"outbound"`
 }
 
 func RegisterLoadBalance(registry *outbound.Registry) {
@@ -290,11 +290,6 @@ func NewLoadBalance(ctx context.Context, router adapter.Router, logger log.Conte
 	tags, err := urltestPkg.BindOutboundReferences(ctx, options.Outbounds)
 	if err != nil {
 		return nil, err
-	}
-	if options.Default.Tag != "" {
-		if err = adapter.BindOutboundReference(ctx, options.Default, nil); err != nil {
-			return nil, E.Cause(err, "default")
-		}
 	}
 	interval := time.Duration(options.Interval)
 	if interval == 0 {

@@ -3,7 +3,6 @@ package autoselect
 import (
 	"time"
 
-	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing/common/json/badoption"
 )
 
@@ -26,7 +25,7 @@ const (
 
 // AutoSelectOptions defines JSON configuration for the unified autoselect outbound.
 type AutoSelectOptions struct {
-	Outbounds                 []option.OutboundReference   `json:"outbounds"`
+	Outbounds                 []string           `json:"outbounds" reference:"outbound"`
 	URL                       string                       `json:"url,omitempty"`
 	SelectionMode             string                       `json:"selection_mode,omitempty"`
 	BalanceEnabled            bool                         `json:"balance_enabled,omitempty"`
@@ -38,7 +37,7 @@ type AutoSelectOptions struct {
 	LearnFromConnections      *bool                        `json:"learn_from_connections,omitempty"`
 	SiteMemory                *bool                        `json:"site_memory,omitempty"`
 	SiteMemoryMinutes         int                          `json:"site_memory_minutes,omitempty"`
-	Tiers                     [][]option.OutboundReference `json:"tiers,omitempty"`
+	Tiers                     [][]string         `json:"tiers,omitempty"`
 	InitialDelays             map[string]uint16            `json:"initial_delays,omitempty"`
 	FallbackAutoRevert        *bool                        `json:"fallback_auto_revert,omitempty"`
 	FallbackMaxFails          int                          `json:"fallback_max_fails,omitempty"`
@@ -126,7 +125,7 @@ func (o AutoSelectOptions) normalized() normalizedConfig {
 			if len(tierRefs) > 0 {
 				tierTags := make([]string, len(tierRefs))
 				for j, ref := range tierRefs {
-					tierTags[j] = ref.Tag
+					tierTags[j] = ref
 				}
 				tiers[i] = tierTags
 			}

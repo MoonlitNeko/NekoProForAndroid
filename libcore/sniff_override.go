@@ -46,9 +46,6 @@ func (r *sniffOverrideOutboundRegistry) CreateOutbound(
 	if _, isHandler := ob.(adapter.ConnectionHandler); isHandler {
 		return ob, nil
 	}
-	if _, isParameterized := ob.(adapter.ParameterizedOutbound); isParameterized {
-		return ob, nil
-	}
 	if _, isFlow := ob.(adapter.FlowOutbound); isFlow {
 		return ob, nil
 	}

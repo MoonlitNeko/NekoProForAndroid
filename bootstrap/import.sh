@@ -1610,6 +1610,86 @@ patch("app/src/main/java/io/nekohasekai/sagernet/ui/profile/HysteriaSettingsActi
 ])
 
 
+# Subscription-level certificate SHA-256 fingerprint field (like Age key):
+# filled once on the subscription, applied to every imported node.
+patch("app/src/main/java/io/nekohasekai/sagernet/database/SubscriptionBean.java", [
+    ("    public String serverDnsResolver;", "    public String serverDnsResolver;\n    public String certSha256;"),
+    ("        output.writeInt(5);", "        output.writeInt(6);"),
+    ("        output.writeBoolean(retainValidNodes != null && retainValidNodes);",
+     "        output.writeBoolean(retainValidNodes != null && retainValidNodes);\n\n        // v6\n        output.writeString(certSha256 == null ? \"\" : certSha256);"),
+    ("""        if (version >= 5) {
+            retainValidNodes = input.readBoolean();
+        } else {
+            retainValidNodes = false;
+        }""",
+     """        if (version >= 5) {
+            retainValidNodes = input.readBoolean();
+        } else {
+            retainValidNodes = false;
+        }
+
+        if (version >= 6) {
+            certSha256 = input.readString();
+        } else {
+            certSha256 = "";
+        }"""),
+    ('        if (serverDnsResolver == null) serverDnsResolver = "";',
+     '        if (serverDnsResolver == null) serverDnsResolver = "";\n        if (certSha256 == null) certSha256 = "";'),
+])
+patch("app/src/main/java/io/nekohasekai/sagernet/Constants.kt", [
+    ('    const val SUBSCRIPTION_LINK = "subscriptionLink"',
+     '    const val SUBSCRIPTION_LINK = "subscriptionLink"\n    const val SUBSCRIPTION_CERT_SHA256 = "subscriptionCertSha256"'),
+])
+patch("app/src/main/java/io/nekohasekai/sagernet/database/DataStore.kt", [
+    ("    var subscriptionLink by profileCacheStore.string(Key.SUBSCRIPTION_LINK)",
+     "    var subscriptionLink by profileCacheStore.string(Key.SUBSCRIPTION_LINK)\n    var subscriptionCertSha256 by profileCacheStore.string(Key.SUBSCRIPTION_CERT_SHA256)"),
+])
+patch("app/src/main/res/xml/group_preferences.xml", [
+    ("""        <SwitchPreferenceCompat
+            app:icon="@drawable/ic_baseline_manage_search_24"
+            app:key="subscriptionForceResolve"""",
+     """        <EditTextPreference
+            app:icon="@drawable/ic_baseline_vpn_key_24"
+            app:key="subscriptionCertSha256"
+            app:title="证书指纹 (SHA-256，可选)"
+            app:useSimpleSummaryProvider="true" />
+
+        <SwitchPreferenceCompat
+            app:icon="@drawable/ic_baseline_manage_search_24"
+            app:key="subscriptionForceResolve""""),
+])
+patch("app/src/main/java/io/nekohasekai/sagernet/ui/GroupSettingsActivity.kt", [
+    ("        DataStore.subscriptionLink = subscription.link",
+     "        DataStore.subscriptionLink = subscription.link\n        DataStore.subscriptionCertSha256 = subscription.certSha256 ?: \"\""),
+    ("                link = DataStore.subscriptionLink",
+     "                link = DataStore.subscriptionLink\n                certSha256 = DataStore.subscriptionCertSha256"),
+])
+patch("app/src/main/java/io/nekohasekai/sagernet/group/RawUpdater.kt", [
+    ("        if (subscription.forceResolve) forceResolve(proxies, proxyGroup.id)",
+     """        val subCertSha256 = subscription.certSha256?.trim().orEmpty()
+        if (subCertSha256.isNotEmpty()) {
+            for (proxy in proxies) {
+                when (proxy) {
+                    is StandardV2RayBean -> {
+                        proxy.certificates = subCertSha256
+                        proxy.allowInsecure = false
+                    }
+                    is HysteriaBean -> {
+                        proxy.pinSha256 = subCertSha256
+                        proxy.allowInsecure = false
+                    }
+                    is TuicBean -> {
+                        proxy.caText = subCertSha256
+                        proxy.allowInsecure = false
+                    }
+                }
+            }
+        }
+
+        if (subscription.forceResolve) forceResolve(proxies, proxyGroup.id)"""),
+])
+
+
 PY
 
 # Overlay: new files that upstream does not have (lx protocol entries)

@@ -38,9 +38,9 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.15"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.15"),
-    ("VERSION_CODE=632", "VERSION_CODE=655"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.16"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.16"),
+    ("VERSION_CODE=632", "VERSION_CODE=656"),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.9"),
 ])
 
@@ -1236,39 +1236,9 @@ patch("app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt", [
                     domain_suffix = tencentInfraSuffixes
                     server = "dns-direct"
                 })
-                val firstIpRuleIdx = (userRulesStartIndex until route.rules.size).firstOrNull { idx ->
-                    val r = route.rules[idx] as? Rule_DefaultOptions
-                    r != null && r.action == null &&
-                        (!r.ip_cidr.isNullOrEmpty() ||
-                            r.rule_set?.any { it.contains("geoip") } == true ||
-                            // 无域名/IP/应用选择器的代理兜底规则：腾讯直连
-                            // 必须排在它前面，否则永远轮不到
-                            (r.outbound != null && r.outbound != TAG_DIRECT &&
-                                r.outbound != TAG_BYPASS && r.domain.isNullOrEmpty() &&
-                                r.domain_suffix.isNullOrEmpty() &&
-                                r.domain_keyword.isNullOrEmpty() &&
-                                r.domain_regex.isNullOrEmpty() &&
-                                r.rule_set.isNullOrEmpty() &&
-                                r.package_name.isNullOrEmpty() &&
-                                r.network.isNullOrEmpty() && r.port.isNullOrEmpty()))
-                }
-                val insertIdx = firstIpRuleIdx ?: route.rules.size
-                // 腾讯 ASN 直连：腾讯 CDN 会把海外调度 IP 给国内解析器，
-                // geoip:cn 按国家判不出来（探针显示新加坡就是这个），但
-                // 目标 IP 仍属腾讯网络。上一版用 BGP 公告快照（262 条）
-                // 漏了腾讯海外 ACE（AS139341，EdgeOne/WeChat CDN）的
-                // 大量 /24 公告和整段分配里的空缺（如 43.152.128-
-                // 43.152.223），探针目标落在空缺里就仍走代理。这一版
-                // 按整段分配覆盖：43.128.0.0/13、43.152.0.0/13、
-                // 43.160.0.0/12（ACEVILLE/Tencent Cloud，合并后
-                // 43.128.0.0/12 + 43.152.0.0/13 + 43.160.0.0/12）与
-                // 原有快照合并去重，IPv6 补整段 240d:c000::/24
-                // （ACEVILLE 分配，含 AS139341 的 240d:c010::/48 群），
-                // 保留 2402:4e00::/32。副作用：这些整段基本都是腾讯云/
-                // 腾讯 CDN，海外腾讯云站点也会直连、不走代理。
-                // 内嵌避免远程规则集下载失败拖垮启动。
-                route.rules.add(insertIdx, Rule_DefaultOptions().apply {
-                    ip_cidr = listOf(
+                // 腾讯地址段（整段分配 + 原有快照合并，见下）抽成变量，
+                // 前后两处直连规则共用同一份。
+                val tencentPrefixes = listOf(
                         "1.12.0.0/14", "1.116.0.0/15", "1.201.184.0/22", "1.201.188.0/23",
                         "42.187.128.0/17", "42.192.0.0/15", "42.194.128.0/17", "43.128.0.0/12",
                         "43.144.0.0/15", "43.152.0.0/13", "43.160.0.0/12", "43.176.0.0/14",
@@ -1319,7 +1289,40 @@ patch("app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt", [
                         "210.73.160.0/19", "210.171.232.0/21", "210.180.74.0/23", "211.56.92.0/22",
                         "211.152.148.0/23", "211.159.128.0/17", "212.64.0.0/17", "212.129.128.0/17",
                         "2001:df5:4500::/48", "2402:4e00::/32", "240d:c000::/24"
-                    )
+                )
+                // 腾讯 ASN 直连（真实 IP 版）：排在用户规则最前面。
+                // 目标已经是真实 IP 时（浏览器 DoH 解析），先于一切用户
+                // 代理域名规则判定——上一版只把 ASN 规则放在第一条 IP
+                // 类规则（geoip）之前，但代理域名规则排在 geoip 前面，
+                // 探针主机名先被代理规则抢走，根本走不到 ASN/geoip，
+                // 目标 IP 明明在整段内仍显示海外出口。
+                route.rules.add(userRulesStartIndex + 1, Rule_DefaultOptions().apply {
+                    ip_cidr = tencentPrefixes
+                    outbound = TAG_DIRECT
+                })
+                // resolve + 腾讯 ASN 的插入点：第一条 IP 类规则或第一条
+                // 代理出站规则，哪个靠前用哪个。IP 直连判定必须排在
+                // 任何代理判定之前，否则假 IP 流量先被代理域名规则
+                // 抢走；直连域名规则在它之前仍先行匹配，不受影响。
+                val firstIpRuleIdx = (userRulesStartIndex + 2 until route.rules.size).firstOrNull { idx ->
+                    val r = route.rules[idx] as? Rule_DefaultOptions
+                    r != null && r.action == null &&
+                        (!r.ip_cidr.isNullOrEmpty() ||
+                            r.rule_set?.any { it.contains("geoip") } == true ||
+                            (r.outbound != null && r.outbound != TAG_DIRECT &&
+                                r.outbound != TAG_BYPASS))
+                }
+                val insertIdx = firstIpRuleIdx ?: route.rules.size
+                // 腾讯 ASN 直连（resolve 后版）：腾讯 CDN 会把海外调度
+                // IP 给国内解析器，geoip:cn 按国家判不出来，但目标 IP
+                // 仍属腾讯网络。按整段分配覆盖 43.128.0.0/12、
+                // 43.152.0.0/13、43.160.0.0/12 与 IPv6 240d:c000::/24
+                // 等（ACEVILLE/Tencent Cloud，含 AS139341 海外 ACE），
+                // 与原有快照合并去重。副作用：这些整段基本都是腾讯云/
+                // 腾讯 CDN，海外腾讯云站点也会直连、不走代理。
+                // 内嵌避免远程规则集下载失败拖垮启动。
+                route.rules.add(insertIdx, Rule_DefaultOptions().apply {
+                    ip_cidr = tencentPrefixes
                     outbound = TAG_DIRECT
                 })
                 // resolve 无条件插入（不再只限 FakeDNS/智能分流）：
@@ -1329,6 +1332,7 @@ patch("app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt", [
                 // （genDomainStrategy：禁用 v6 时 ipv4_only、启用时
                 // prefer_ipv4 双栈、优先 v6 时 prefer_ipv6），不会把
                 // IPv6 目标漏掉（禁用 v6 时 v6 本就被顶层规则拒绝）。
+                // 解析出的 IP 只用于路由判定，代理出站仍收到域名。
                 route.rules.add(insertIdx, Rule_DefaultOptions().apply {
                     action = "resolve"
                     server = "dns-direct"

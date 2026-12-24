@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.fmt.lx
 
+import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.fmt.hysteria.normalizeHysteriaPinSha256
 import io.nekohasekai.sagernet.ktx.applyDefaultValues
 import io.nekohasekai.sagernet.ktx.wrapIPV6Host
 import moe.matsuri.nb4a.SingBoxOptions
@@ -75,6 +77,8 @@ fun parseLxLink(url: String): LxBean {
         this.password = params["password"] ?: password
         sni = params["sni"] ?: params["server_name"] ?: ""
         insecure = params["insecure"] == "true" || params["allow_insecure"] == "true"
+        certSha256 = params["pcs"] ?: params["pinSHA256"] ?: params["cert_sha256"] ?: ""
+        if (certSha256.isNotBlank()) insecure = false
         quic = params["quic"] == "true"
         network = params["network"] ?: ""
         privateKey = params["private_key"] ?: ""
@@ -104,6 +108,7 @@ fun LxBean.toUri(): String {
         if (!value.isNullOrBlank()) params.add("$key=" + URLEncoder.encode(value, "UTF-8"))
     }
     add("sni", sni)
+    add("pcs", certSha256)
     if (insecure) params.add("insecure=true")
     if (quic) params.add("quic=true")
     add("network", network)
@@ -129,7 +134,16 @@ private fun LxBean.tlsMap(defaultSni: String = ""): Map<String, Any?> {
     tls["enabled"] = true
     val serverName = sni.ifBlank { defaultSni }
     if (serverName.isNotBlank()) tls["server_name"] = serverName
-    if (insecure) tls["insecure"] = true
+    val pinned = if (runCatching { DataStore.certSha256Pinning }.getOrDefault(true)) {
+        normalizeHysteriaPinSha256(certSha256)
+    } else {
+        emptyList()
+    }
+    if (pinned.isNotEmpty()) {
+        tls["certificate_sha256"] = pinned
+    } else if (insecure) {
+        tls["insecure"] = true
+    }
     return tls
 }
 
@@ -177,7 +191,7 @@ fun buildSingBoxOutboundLxBean(bean: LxBean): SingBoxOptions.SingBoxOption {
                 }
             if (addresses.isNotEmpty()) map["address"] = addresses
             if ((bean.mtu ?: 0) > 0) map["mtu"] = bean.mtu
-            if (bean.sni.isNotBlank() || bean.insecure) map["tls"] = bean.tlsMap()
+            if (bean.sni.isNotBlank() || bean.insecure || bean.certSha256.isNotBlank()) map["tls"] = bean.tlsMap()
         }
         "openvpn" -> {
             isEndpoint = true

@@ -38,10 +38,10 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.22"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.22"),
-    ("VERSION_CODE=632", "VERSION_CODE=662"),
-    ("LATEST_RELEASE_VERSION=26.12.12", "LATEST_RELEASE_VERSION=1.1.0.22"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.23"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.23"),
+    ("VERSION_CODE=632", "VERSION_CODE=663"),
+    ("LATEST_RELEASE_VERSION=26.12.12", "LATEST_RELEASE_VERSION=1.1.0.23"),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.9"),
 ])
 
@@ -1678,6 +1678,16 @@ patch("app/src/main/java/io/nekohasekai/sagernet/group/RawUpdater.kt", [
                         proxy.caText = subCertSha256
                         proxy.allowInsecure = false
                     }
+                    is AnyTLSBean -> {
+                        proxy.certificates = subCertSha256
+                        proxy.allowInsecure = false
+                    }
+                    is io.nekohasekai.sagernet.fmt.lx.LxBean -> {
+                        if (proxy.protocol == "trusttunnel" || proxy.protocol == "masque") {
+                            proxy.certSha256 = subCertSha256
+                            proxy.insecure = false
+                        }
+                    }
                 }
             }
         }
@@ -1685,6 +1695,198 @@ patch("app/src/main/java/io/nekohasekai/sagernet/group/RawUpdater.kt", [
         if (subscription.forceResolve) forceResolve(proxies, proxyGroup.id)"""),
 ])
 
+
+
+# 1.1.0.23: cert fingerprint field + fetch button for the remaining TLS
+# protocols. TUIC/AnyTLS store the fingerprint in their existing
+# certificates field (PEM text still goes to certificate, a SHA-256
+# fingerprint goes to tls.certificate_sha256 with insecure=false, same as
+# VLESS/VMess/Trojan). ShadowTLS already generated pinning via
+# buildSingBoxOutboundTLS, only the button was missing. Juicity already
+# had pinned_certchain_sha256; its fetch uses the cert-chain hash.
+# Naive/Trojan-Go run through external plugin cores with no verified
+# fingerprint pinning, so no fake field there.
+for _xml, _key in [
+    ("app/src/main/res/xml/tuic_preferences.xml", "serverAllowInsecure"),
+    ("app/src/main/res/xml/anytls_preferences.xml", "allowInsecure"),
+    ("app/src/main/res/xml/shadowtls_preferences.xml", "allowInsecure"),
+    ("app/src/main/res/xml/juicity_preferences.xml", "serverAllowInsecure"),
+]:
+    patch(_xml, [(_allow_block % _key, _btn + (_allow_block % _key))], required=False)
+
+patch("app/src/main/java/io/nekohasekai/sagernet/fmt/tuic/TuicFmt.kt", [
+    ("import io.nekohasekai.sagernet.database.DataStore",
+     "import io.nekohasekai.sagernet.database.DataStore\nimport io.nekohasekai.sagernet.fmt.hysteria.normalizeHysteriaPinSha256"),
+    ("""        link.queryParameter("allow_insecure")?.let {
+            if (it == "1") allowInsecure = true
+        }""",
+     """        link.queryParameter("allow_insecure")?.let {
+            if (it == "1") allowInsecure = true
+        }
+        (link.queryParameter("pcs") ?: link.queryParameter("pinSHA256")
+            ?: link.queryParameter("certificate_sha256"))?.trim()
+            ?.takeIf {
+                runCatching { DataStore.certSha256Pinning }.getOrDefault(true) &&
+                    normalizeHysteriaPinSha256(it).isNotEmpty()
+            }?.let {
+                caText = it
+                allowInsecure = false
+            }"""),
+    ("""            if (bean.caText.isNotBlank()) {
+                certificate = bean.caText
+            }
+            disable_sni = bean.disableSNI
+            insecure = bean.allowInsecure || DataStore.globalAllowInsecure""",
+     """            val pinnedCertSha256 = if (!runCatching { DataStore.certSha256Pinning }.getOrDefault(true) ||
+                bean.caText.contains("BEGIN CERTIFICATE")
+            ) {
+                emptyList()
+            } else {
+                normalizeHysteriaPinSha256(bean.caText)
+            }
+            if (pinnedCertSha256.isNotEmpty()) {
+                certificate_sha256 = pinnedCertSha256
+            } else if (bean.caText.isNotBlank()) {
+                certificate = bean.caText
+            }
+            disable_sni = bean.disableSNI
+            insecure = if (pinnedCertSha256.isNotEmpty()) false
+                else bean.allowInsecure || DataStore.globalAllowInsecure"""),
+])
+patch("app/src/main/java/io/nekohasekai/sagernet/ui/profile/TuicSettingsActivity.kt", [
+    ("""        findPreference<EditTextPreference>(Key.SERVER_PASSWORD)!!.apply {
+            summaryProvider = PasswordSummaryProvider
+        }""",
+     """        findPreference<EditTextPreference>(Key.SERVER_PASSWORD)!!.apply {
+            summaryProvider = PasswordSummaryProvider
+        }
+
+        bindFetchCertSha256(
+            address = { DataStore.serverAddress },
+            port = { DataStore.serverPort },
+            sni = { DataStore.serverSNI },
+            useQuic = true,
+        ) { fp ->
+            DataStore.serverCertificates = fp
+            findPreference<EditTextPreference>(Key.SERVER_CERTIFICATES)?.text = fp
+            DataStore.serverAllowInsecure = false
+            findPreference<SwitchPreferenceCompat>(Key.SERVER_ALLOW_INSECURE)?.isChecked = false
+        }"""),
+])
+
+patch("app/src/main/java/moe/matsuri/nb4a/proxy/anytls/AnyTLSFmt.kt", [
+    ("import io.nekohasekai.sagernet.database.DataStore",
+     "import io.nekohasekai.sagernet.database.DataStore\nimport io.nekohasekai.sagernet.fmt.hysteria.normalizeHysteriaPinSha256"),
+    ("""            insecure = bean.allowInsecure || globalAllowInsecure
+            alpn = bean.alpn.blankAsNull()?.listByLineOrComma()
+            bean.certificates.blankAsNull()?.let {
+                certificate = it
+            }""",
+     """            val pinnedCertSha256 = if (!runCatching { DataStore.certSha256Pinning }.getOrDefault(true) ||
+                bean.certificates.contains("BEGIN CERTIFICATE")
+            ) {
+                emptyList()
+            } else {
+                normalizeHysteriaPinSha256(bean.certificates)
+            }
+            insecure = if (pinnedCertSha256.isNotEmpty()) false
+                else bean.allowInsecure || globalAllowInsecure
+            alpn = bean.alpn.blankAsNull()?.listByLineOrComma()
+            if (pinnedCertSha256.isNotEmpty()) {
+                certificate_sha256 = pinnedCertSha256
+            } else {
+                bean.certificates.blankAsNull()?.let {
+                    certificate = it
+                }
+            }"""),
+    ("""        link.queryParameter("insecure")?.also {
+            allowInsecure = it == "1" || it == "true"
+        }""",
+     """        link.queryParameter("insecure")?.also {
+            allowInsecure = it == "1" || it == "true"
+        }
+        (link.queryParameter("pcs") ?: link.queryParameter("pinSHA256")
+            ?: link.queryParameter("certificate_sha256"))?.trim()
+            ?.takeIf {
+                runCatching { DataStore.certSha256Pinning }.getOrDefault(true) &&
+                    normalizeHysteriaPinSha256(it).isNotEmpty()
+            }?.let {
+                certificates = it
+                allowInsecure = false
+            }"""),
+])
+patch("app/src/main/java/moe/matsuri/nb4a/proxy/anytls/AnyTLSSettingsActivity.kt", [
+    ("import androidx.preference.PreferenceFragmentCompat",
+     "import androidx.preference.PreferenceFragmentCompat\nimport androidx.preference.SwitchPreferenceCompat\nimport io.nekohasekai.sagernet.database.DataStore\nimport io.nekohasekai.sagernet.ui.profile.bindFetchCertSha256"),
+    ("""        findPreference<EditTextPreference>("clientKey")!!.apply {
+            summaryProvider = PasswordSummaryProvider
+        }""",
+     """        findPreference<EditTextPreference>("clientKey")!!.apply {
+            summaryProvider = PasswordSummaryProvider
+        }
+
+        bindFetchCertSha256(
+            address = { serverAddress.readStringFromCache() },
+            port = { serverPort.readStringFromCache().toIntOrNull() ?: 443 },
+            sni = { sni.readStringFromCache() },
+            useQuic = false,
+        ) { fp ->
+            DataStore.profileCacheStore.putString(certificates.cacheName, fp)
+            findPreference<EditTextPreference>("certificates")?.text = fp
+            DataStore.profileCacheStore.putBoolean(allowInsecure.cacheName, false)
+            findPreference<SwitchPreferenceCompat>("allowInsecure")?.isChecked = false
+        }"""),
+])
+
+patch("app/src/main/java/moe/matsuri/nb4a/proxy/shadowtls/ShadowTLSSettingsActivity.kt", [
+    ("import androidx.preference.PreferenceFragmentCompat",
+     "import androidx.preference.PreferenceFragmentCompat\nimport androidx.preference.SwitchPreferenceCompat\nimport io.nekohasekai.sagernet.database.DataStore\nimport io.nekohasekai.sagernet.ui.profile.bindFetchCertSha256"),
+    ("""        password.preference.apply {
+            this as EditTextPreference
+            summaryProvider = PasswordSummaryProvider
+        }""",
+     """        password.preference.apply {
+            this as EditTextPreference
+            summaryProvider = PasswordSummaryProvider
+        }
+
+        bindFetchCertSha256(
+            address = { serverAddress.readStringFromCache() },
+            port = { serverPort.readStringFromCache().toIntOrNull() ?: 443 },
+            sni = { sni.readStringFromCache() },
+            useQuic = false,
+        ) { fp ->
+            DataStore.profileCacheStore.putString(certificates.cacheName, fp)
+            findPreference<EditTextPreference>("certificates")?.text = fp
+            DataStore.profileCacheStore.putBoolean(allowInsecure.cacheName, false)
+            findPreference<SwitchPreferenceCompat>("allowInsecure")?.isChecked = false
+        }"""),
+])
+
+patch("app/src/main/java/io/nekohasekai/sagernet/ui/profile/JuicitySettingsActivity.kt", [
+    ("import androidx.preference.PreferenceFragmentCompat",
+     "import androidx.preference.PreferenceFragmentCompat\nimport androidx.preference.SwitchPreferenceCompat"),
+    ("""        findPreference<EditTextPreference>(Key.SERVER_PASSWORD)!!.apply {
+            summaryProvider = PasswordSummaryProvider
+        }""",
+     """        findPreference<EditTextPreference>(Key.SERVER_PASSWORD)!!.apply {
+            summaryProvider = PasswordSummaryProvider
+        }
+
+        // Juicity pins the whole cert chain hash, not the leaf fingerprint.
+        bindFetchCertSha256(
+            address = { DataStore.serverAddress },
+            port = { DataStore.serverPort },
+            sni = { DataStore.serverSNI },
+            useQuic = true,
+            chainHash = true,
+        ) { fp ->
+            DataStore.serverPinnedCertChainSha256 = fp
+            findPreference<EditTextPreference>(Key.SERVER_PINNED_CERT_CHAIN_SHA256)?.text = fp
+            DataStore.serverAllowInsecure = false
+            findPreference<SwitchPreferenceCompat>(Key.SERVER_ALLOW_INSECURE)?.isChecked = false
+        }"""),
+])
 
 PY
 

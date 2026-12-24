@@ -14,6 +14,7 @@ fun PreferenceFragmentCompat.bindFetchCertSha256(
     port: () -> Int,
     sni: () -> String,
     useQuic: Boolean,
+    chainHash: Boolean = false,
     onFetched: (String) -> Unit,
 ) {
     val pref = findPreference<Preference>(key) ?: return
@@ -28,7 +29,8 @@ fun PreferenceFragmentCompat.bindFetchCertSha256(
         pref.summary = "正在获取…"
         runOnIoDispatcher {
             val result = runCatching {
-                Libcore.fetchCertSha256(addr, p, sni().trim(), useQuic)
+                if (chainHash) Libcore.fetchCertChainSha256(addr, p, sni().trim(), useQuic)
+                else Libcore.fetchCertSha256(addr, p, sni().trim(), useQuic)
             }.getOrElse { "ERROR: ${it.message}" }
             runOnMainDispatcher {
                 pref.isEnabled = true

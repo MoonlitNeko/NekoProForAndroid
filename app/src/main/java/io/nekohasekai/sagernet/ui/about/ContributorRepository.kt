@@ -104,7 +104,7 @@ fun parseContributorsJson(raw: String): List<ContributorItem> {
 
 object ContributorRepository {
 
-    const val RAW_BASE_URL = "https://raw.githubusercontent.com/Own716/OwnBoxForAndroid/main/contributors/"
+    const val RAW_BASE_URL = "https://raw.githubusercontent.com/MoonlitNeko/NekoProForAndroid/main/contributors/"
     private const val REMOTE_MANIFEST_URL = "${RAW_BASE_URL}contributors.json"
     private const val BUNDLED_MANIFEST_ASSET = "contributors/contributors.json"
     private const val MANIFEST_TTL_MS = 6L * 3600L * 1000L
@@ -157,7 +157,7 @@ object ContributorRepository {
             val response = client.newRequest().apply {
                 // Force refresh bypasses the raw.githubusercontent.com CDN cache
                 setURL(if (force) "$REMOTE_MANIFEST_URL?t=$now" else REMOTE_MANIFEST_URL)
-                setUserAgent("OwnBox/${BuildConfig.VERSION_NAME}")
+                setUserAgent("NekoPro/${BuildConfig.VERSION_NAME}")
             }.execute()
             val body = Util.getStringBox(response.contentString)
             val parsed = parseContributorsJson(body)
@@ -301,7 +301,7 @@ object ContributorRepository {
             val client = sharedClient ?: newAvatarHttpClient()
             val response = client.newRequest().apply {
                 setURL(url)
-                setUserAgent("OwnBox/${BuildConfig.VERSION_NAME}")
+                setUserAgent("NekoPro/${BuildConfig.VERSION_NAME}")
             }.execute()
             response.writeTo(tmpFile.canonicalPath)
             val bmp = decodeFile(tmpFile) ?: return null

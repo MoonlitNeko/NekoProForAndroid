@@ -1645,10 +1645,10 @@ patch("app/src/main/java/io/nekohasekai/sagernet/database/DataStore.kt", [
      "    var subscriptionLink by profileCacheStore.string(Key.SUBSCRIPTION_LINK)\n    var subscriptionCertSha256 by profileCacheStore.string(Key.SUBSCRIPTION_CERT_SHA256)"),
 ])
 patch("app/src/main/res/xml/group_preferences.xml", [
-    ("""        <SwitchPreferenceCompat
+    ('''        <SwitchPreferenceCompat
             app:icon="@drawable/ic_baseline_manage_search_24"
-            app:key="subscriptionForceResolve"""",
-     """        <EditTextPreference
+            app:key="subscriptionForceResolve"''',
+     '''        <EditTextPreference
             app:icon="@drawable/ic_baseline_vpn_key_24"
             app:key="subscriptionCertSha256"
             app:title="证书指纹 (SHA-256，可选)"
@@ -1656,7 +1656,7 @@ patch("app/src/main/res/xml/group_preferences.xml", [
 
         <SwitchPreferenceCompat
             app:icon="@drawable/ic_baseline_manage_search_24"
-            app:key="subscriptionForceResolve""""),
+            app:key="subscriptionForceResolve"'''),
 ])
 patch("app/src/main/java/io/nekohasekai/sagernet/ui/GroupSettingsActivity.kt", [
     ("        DataStore.subscriptionLink = subscription.link",

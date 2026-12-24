@@ -38,9 +38,10 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.19"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.19"),
-    ("VERSION_CODE=632", "VERSION_CODE=659"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.20"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.20"),
+    ("VERSION_CODE=632", "VERSION_CODE=660"
+    ("LATEST_RELEASE_VERSION=26.12.12", "LATEST_RELEASE_VERSION=1.1.0.20"),),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.9"),
 ])
 
@@ -1392,6 +1393,28 @@ patch("app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt", [
                     else -> null
                 }"""),
 ])
+
+# Update check: point at NekoPro's own releases (formal -> latest formal,
+# preview -> prerelease list), not OwnBox upstream.
+for _f in ["app/src/main/java/io/nekohasekai/sagernet/ui/AboutFragment.kt"] + \
+        [str(x) for x in pathlib.Path("app/src/main/java/io/nekohasekai/sagernet/ui/about").glob("*.kt")]:
+    _p = pathlib.Path(_f)
+    if not _p.exists():
+        continue
+    _s = _p.read_text()
+    _ns = _s.replace("Own716/OwnBoxForAndroid", "MoonlitNeko/NekoProForAndroid")
+    _ns = _ns.replace("OwnBox/${BuildConfig.VERSION_NAME}", "NekoPro/${BuildConfig.VERSION_NAME}")
+    if _ns != _s:
+        _p.write_text(_ns)
+        print(f"update-check repo -> NekoPro in {_f}")
+_utils = pathlib.Path("app/src/main/java/io/nekohasekai/sagernet/ktx/Utils.kt")
+if _utils.exists():
+    _s = _utils.read_text()
+    _ns = _s.replace('const val isPreview = BuildConfig.FLAVOR == "preview"',
+                     'val isPreview = BuildConfig.VERSION_NAME.contains("preview", true)')
+    if _ns != _s:
+        _utils.write_text(_ns)
+        print("isPreview -> version-name based")
 
 PY
 

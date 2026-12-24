@@ -54,7 +54,7 @@ object LiveUpdateFormatter {
         val content: String,
         val subText: String,
     ) {
-        fun render(info: LiveUpdateInfo, fallbackTitle: String = ""): LiveUpdateCard =
+        internal fun render(info: LiveUpdateInfo, fallbackTitle: String = ""): LiveUpdateCard =
             LiveUpdateCard(
                 collapsed = LiveUpdateFormatter.format(collapsed, info),
                 title = LiveUpdateFormatter.format(title, info).ifBlank { fallbackTitle },

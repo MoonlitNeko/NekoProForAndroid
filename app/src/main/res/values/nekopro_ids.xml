@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="action_reorder_profiles" type="id" />
+    <item name="action_reorder_save" type="id" />
+    <item name="btn_save_reorder" type="id" />
+</resources>

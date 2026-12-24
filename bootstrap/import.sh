@@ -5,7 +5,7 @@
 set -euo pipefail
 
 UPSTREAM_REPO="https://github.com/Own716/OwnBoxForAndroid.git"
-UPSTREAM_COMMIT="cc6d2ecadcb7e84667a9c1ca759b57f5908aa5be"
+UPSTREAM_COMMIT="1afa21cde8e52094c07fc5d0120a5f8361ced676"
 LX_TAG="v1.15.0-lx.1-rc.9"
 
 TMP="$(mktemp -d)"
@@ -38,11 +38,11 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("PRE_VERSION_NAME=26.12.12.43-preview", "PRE_VERSION_NAME=1.1.0.20-preview.43"),
-    ("VERSION_NAME=26.12.12.43", "VERSION_NAME=1.1.0.20-preview.43"),
-    ("LATEST_RELEASE_VERSION=26.12.12", "LATEST_RELEASE_VERSION=1.1.0.19"),
-    ("VERSION_CODE=675", "VERSION_CODE=661"),
-    ("SINGBOX_VERSION=v1.15.0-beta.5", "SINGBOX_VERSION=v1.15.0-lx.1-rc.9"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.20"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.20"),
+    ("VERSION_CODE=632", "VERSION_CODE=660"),
+    ("LATEST_RELEASE_VERSION=26.12.12", "LATEST_RELEASE_VERSION=1.1.0.20"),
+    ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.9"),
 ])
 
 # Core source: Leadaxe/sing-box-lx with submodules
@@ -80,13 +80,13 @@ patch("libcore/go.mod", [
 patch("libcore/protocol/loadbalance/outbound.go", [
     ("tolerance:                    options.Tolerance,",
      "tolerance:                    options.Tolerance.Milliseconds(),"),
-], required=False)
+])
 
 # lx TLS fragment options are a method string, record_fragment merged into it
 patch("libcore/box.go", [
     ("naiveOpt.TLS.Fragment = false", 'naiveOpt.TLS.Fragment = ""'),
     ("naiveOpt.TLS.RecordFragment = false", "naiveOpt.TLS.RecordFragmentSetLx = false"),
-], required=False)
+])
 
 # XHTTP: OwnBox defaults no_grpc_header=true, which breaks stream-one
 # behind Cloudflare/CDN (gRPC content type keys response streaming).
@@ -111,18 +111,18 @@ patch("buildSrc/src/main/kotlin/Helpers.kt", [
 
 # Independent package name so NekoPro coexists with OwnBox
 patch("nb4a.properties", [
-    ("PACKAGE_NAME=com.ownbox.app", "PACKAGE_NAME=com.nekomax.app.preview"),
+    ("PACKAGE_NAME=com.ownbox.app", "PACKAGE_NAME=com.nekomax.app"),
 ])
 for f in ["app/src/main/res/xml/shortcuts.xml",
           "app/src/main/java/io/nekohasekai/sagernet/widget/OwnBoxWidgetProvider.kt",
           "app/src/main/java/io/nekohasekai/sagernet/Constants.kt"]:
-    patch(f, [("com.ownbox.app", "com.nekomax.app.preview")])
+    patch(f, [("com.ownbox.app", "com.nekomax.app")])
 
 # App display name
 count = 0
 for f in pathlib.Path("app/src/main/res").glob("values*/strings.xml"):
     s = f.read_text()
-    ns = re.sub(r'(<string name="app_name"[^>]*>)OwnBox(</string>)', r'\1NekoPro Preview\2', s)
+    ns = re.sub(r'(<string name="app_name"[^>]*>)OwnBox(</string>)', r'\1NekoPro\2', s)
     if ns != s:
         f.write_text(ns)
         count += 1
@@ -525,7 +525,13 @@ patch("app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt", [
             }
 
 """, ""),
-    ("            bind(R.id.action_reorder_profiles) { pf.enterReorderMode() }\n", ""),
+    ("            val reorderItem = menu.findItem(R.id.action_reorder_profiles)\n", ""),
+    ("            reorderItem?.isVisible = !isAllGroupsTab && !select\n", ""),
+    ("""            reorderItem?.setOnMenuItemClickListener {
+                (requireParentFragment() as? ConfigurationFragment)?.enterReorderMode()
+                true
+            }
+""", ""),
 ])
 
 # Node card actions (NekoBox style): edit / share / delete icons on the right,
@@ -727,11 +733,13 @@ patch("app/src/main/res/layout/layout_profile_list.xml", [
 """, ""),
 ])
 patch("app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt", [
+    # no bottom save button to show
     ("""        currentFrag.view?.findViewById<MaterialButton>(R.id.btn_save_reorder)?.let { saveBtn ->
             applySaveReorderButtonColors(saveBtn)
             saveBtn.isVisible = true
         }
 """, ""),
+    ("        currentFrag?.view?.findViewById<View>(R.id.btn_save_reorder)?.isGone = true\n", ""),
     ("""            view.findViewById<MaterialButton>(R.id.btn_save_reorder)?.let { saveBtn ->
                 (parentFragment as? ConfigurationFragment)?.applySaveReorderButtonColors(saveBtn)
                 saveBtn.setOnClickListener {
@@ -739,6 +747,7 @@ patch("app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt", [
                 }
             }
 """, ""),
+    # no toolbar check item
     ("""        toolbar.menu.findItem(R.id.action_reorder_save)?.let {
             it.isVisible = true
             it.icon?.let { icon ->
@@ -748,6 +757,7 @@ patch("app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt", [
             }
         }
 """, ""),
+    ("        toolbar.menu.findItem(R.id.action_reorder_save)?.isVisible = false\n", ""),
     ("            R.id.action_reorder_save\n", ""),
     ("""            R.id.action_reorder_save -> {
                 saveReorder()
@@ -755,38 +765,38 @@ patch("app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt", [
             }
 
 """, ""),
-    ("""        persistOrder(groupId, GroupOrder.ORIGIN, { manualProfileOrder(it, displayed) }) { previous ->
-            val act = activity as? MainActivity ?: return@persistOrder
-            act.snackbar(getString(R.string.reorder_saved_toast))
-                .setAction(R.string.undo) {
-                    if (isAdded && view != null && !isReorderMode) {
-                        persistOrder(groupId, previousSort, { manualProfileOrder(it, previous) })
-                    }
-                }
-                .show()
-        }""",
-     """        persistOrder(groupId, GroupOrder.ORIGIN, { manualProfileOrder(it, displayed) }) { }"""),
+    # save silently (no toast/undo confirmation)
+    ("""        ad?.saveMove()
+        exitReorderMode(save = true)
+""",
+     """        ad?.saveMove()
+        exitReorderMode(save = true)
+        return
+"""),
+    # leaving reorder mode saves instead of cancelling
     ("""    fun cancelReorder() {
         if (!isReorderMode) return
-        reorderTarget?.adapter?.cancelMove()
-        exitReorderMode()
+        val currentFrag = getCurrentGroupFragment()
+        currentFrag?.adapter?.cancelMove()
+        exitReorderMode(save = false)
         safeSnackbar(R.string.reorder_cancelled_toast)
     }""",
      """    fun cancelReorder() {
         if (!isReorderMode) return
         saveReorder()
     }"""),
-    ("""                    super.clearView(recyclerView, viewHolder)
-                    viewHolder.itemView.animate().scaleX(1.0f).scaleY(1.0f).setDuration(150).start()""",
-     """                    super.clearView(recyclerView, viewHolder)
-                    viewHolder.itemView.animate().scaleX(1.0f).scaleY(1.0f).setDuration(150).start()
-                    if (adapter?.isReorderMode == true) {
+    # drop auto-saves and exits reorder mode
+    ("""                    if (adapter?.isReorderMode != true) {
+                        adapter?.commitMove()
+                    }""",
+     """                    if (adapter?.isReorderMode == true) {
                         viewHolder.itemView.post {
                             (parentFragment as? ConfigurationFragment)?.saveReorder()
                         }
+                    } else {
+                        adapter?.commitMove()
                     }"""),
 ])
-
 
 # One-time flags so default-rule migration never re-adds rules the user removed
 patch("app/src/main/java/io/nekohasekai/sagernet/database/DataStore.kt", [
@@ -831,6 +841,47 @@ patch("app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt", [
             createRule(
                 RuleEntity(
                     name = app.getString(R.string.route_opt_block_quic),"""),
+    # existing installs: insert at front once, unless an equivalent rule exists
+    ("""            if (needReload) {
+                rules = SagerDatabase.rulesDao.allRules()
+            }
+        }
+        return rules""",
+     """            if (needReload) {
+                rules = SagerDatabase.rulesDao.allRules()
+            }
+            val stunRule = rules.firstOrNull {
+                it.outbound == -2L && it.network.contains("udp") &&
+                    it.port.split(",", "\\n").map { p -> p.trim() }.contains("3478")
+            }
+            if (stunRule != null) {
+                val ports = stunRule.port.split(",", "\\n")
+                    .map { p -> p.trim() }.filter { p -> p.isNotEmpty() }.toMutableSet()
+                val before = ports.toSet()
+                ports.addAll(listOf("3478", "5349", "19302"))
+                if (ports != before || stunRule.name.contains("3478（")) {
+                    stunRule.port = ports.joinToString("\\n")
+                    stunRule.name = "屏蔽 STUN 端口 3478/5349/19302（WebRTC 防泄露）"
+                    SagerDatabase.rulesDao.updateRule(stunRule)
+                    rules = SagerDatabase.rulesDao.allRules()
+                }
+            } else if (!DataStore.stunRuleDefaultAdded) {
+                val firstOrder = rules.minOfOrNull { it.userOrder } ?: 1L
+                SagerDatabase.rulesDao.createRule(
+                    RuleEntity(
+                        name = "屏蔽 STUN 端口 3478/5349/19302（WebRTC 防泄露）",
+                        network = "udp",
+                        port = "3478\\n5349\\n19302",
+                        outbound = -2,
+                        enabled = true,
+                        userOrder = firstOrder - 1
+                    )
+                )
+                rules = SagerDatabase.rulesDao.allRules()
+            }
+            DataStore.stunRuleDefaultAdded = true
+        }
+        return rules"""),
 ])
 
 # Default route rule: block ads/trackers (geosite category-ads-all remote
@@ -852,6 +903,37 @@ patch("app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt", [
                     enabled = true
                 )
             )"""),
+    ("""            DataStore.stunRuleDefaultAdded = true
+        }
+        return rules""",
+     """            DataStore.stunRuleDefaultAdded = true
+            if (!DataStore.adsRuleDefaultEnabled) {
+                val adsRule = rules.firstOrNull {
+                    it.outbound == -2L && it.ruleset.contains("category-ads-all")
+                }
+                if (adsRule != null) {
+                    if (!adsRule.enabled) {
+                        adsRule.enabled = true
+                        SagerDatabase.rulesDao.updateRule(adsRule)
+                    }
+                } else {
+                    val firstOrder = rules.minOfOrNull { it.userOrder } ?: 1L
+                    SagerDatabase.rulesDao.createRule(
+                        RuleEntity(
+                            name = app.getString(R.string.route_opt_block_ads),
+                            domains = "domain:adservice.google.com\\ndomain:admob.com\\ndomain:doubleclick.net\\ndomain:pangolin-sdk-toutiao.com",
+                            ruleset = "geosite-category-ads-all",
+                            outbound = -2,
+                            enabled = true,
+                            userOrder = firstOrder - 1
+                        )
+                    )
+                }
+                DataStore.adsRuleDefaultEnabled = true
+                rules = SagerDatabase.rulesDao.allRules()
+            }
+        }
+        return rules"""),
 ])
 
 # Default route rule: block common trackers by domain suffix (user's
@@ -877,6 +959,43 @@ patch("app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt", [
                     enabled = true
                 )
             )"""),
+    # existing installs: merge into the user's tracker rule if present, else insert
+    ("""                DataStore.adsRuleDefaultEnabled = true
+                rules = SagerDatabase.rulesDao.allRules()
+            }
+        }
+        return rules""",
+     """                DataStore.adsRuleDefaultEnabled = true
+                rules = SagerDatabase.rulesDao.allRules()
+            }
+            if (!DataStore.trackerRuleDefaultAdded) {
+                val trackerDomains = "domain:appcenter.ms\\ndomain:firebase.io\\ndomain:crashlytics.com\\ndomain:google-analytics.com\\ndomain:googletagmanager.com\\ndomain:app-measurement.com\\ndomain:doubleclick.net\\ndomain:appsflyer.com\\ndomain:adjust.com\\ndomain:branch.io\\ndomain:sentry.io\\ndomain:bugsnag.com\\ndomain:mixpanel.com\\ndomain:amplitude.com\\ndomain:segment.io\\ndomain:hotjar.com\\ndomain:clarity.ms\\nfull:connect.facebook.net"
+                val existing = rules.firstOrNull {
+                    it.outbound == -2L && it.domains.contains("appcenter.ms")
+                }
+                if (existing != null) {
+                    val merged = (existing.domains.split("\\n") + trackerDomains.split("\\n"))
+                        .map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                    existing.domains = merged.joinToString("\\n")
+                    existing.enabled = true
+                    SagerDatabase.rulesDao.updateRule(existing)
+                } else {
+                    val firstOrder = rules.minOfOrNull { it.userOrder } ?: 1L
+                    SagerDatabase.rulesDao.createRule(
+                        RuleEntity(
+                            name = "屏蔽跟踪器",
+                            domains = trackerDomains,
+                            outbound = -2,
+                            enabled = true,
+                            userOrder = firstOrder - 1
+                        )
+                    )
+                }
+                DataStore.trackerRuleDefaultAdded = true
+                rules = SagerDatabase.rulesDao.allRules()
+            }
+        }
+        return rules"""),
 ])
 
 
@@ -907,6 +1026,62 @@ patch("app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt", [
                     enabled = true
                 )
             )"""),
+    # existing installs: merge into user's qq.com direct rule if present,
+    # else insert after the block rules and renumber, once only
+    ("""                DataStore.trackerRuleDefaultAdded = true
+                rules = SagerDatabase.rulesDao.allRules()
+            }
+        }
+        return rules""",
+     """                DataStore.trackerRuleDefaultAdded = true
+                rules = SagerDatabase.rulesDao.allRules()
+            }
+            if (!DataStore.tencentDirectRuleV5) {
+                val tencentDomains = "domain:qq.com\\ndomain:tencent.com\\ndomain:wechat.com\\ndomain:weixin.com\\ndomain:qcloud.com\\ndomain:myqcloud.com\\ndomain:tencent-cloud.com\\ndomain:tencent-cloud.net\\ndomain:gtimg.com\\ndomain:qpic.cn\\ndomain:qlogo.cn\\ndomain:idqqimg.com\\ndomain:tenpay.com\\ndomain:qqmail.com\\ndomain:weiyun.com\\ndomain:myapp.com\\ndomain:smtcdns.net\\ndomain:tencentcloud.com\\ndomain:qq.cn\\ndomain:tencentvideo.com\\ndomain:qcloudcdn.com\\ndomain:tencentsuite.com\\ndomain:wechatpay.com\\ndomain:tenpay.cn\\ndomain:qqmusic.com\\ndomain:tencentmusic.com\\ndomain:kugou.com\\ndomain:kuwo.cn\\ndomain:douyu.com\\ndomain:huya.com\\ndomain:sogou.com\\ndomain:qzone.com\\ndomain:pengyou.com\\ndomain:foxmail.com\\ndomain:imqq.com\\ndomain:servicewechat.com\\ndomain:wxgateway.com\\ndomain:wxcloudrun.com\\ndomain:wxlivecdn.com\\ndomain:qlivecdn.com\\ndomain:gtimg.cn\\ndomain:acimg.cn\\ndomain:apcdns.net\\ndomain:url.cn\\ndomain:mmbizurl.cn\\ndomain:weishi.com\\ndomain:tencent.cn\\ndomain:tencent.net\\ndomain:wechatpay.cn\\ndomain:qq.com.cn\\ndomain:tencent.com.cn\\ndomain:cdntip.com\\ndomain:cdntips.com\\ndomain:cdntips.net\\ndomain:tencdns.net\\ndomain:tencentcdn.com\\ndomain:qcloudimg.com\\ndomain:qcloudcos.com\\ndomain:qcloudcos.cn\\ndomain:tencentcos.com\\ndomain:tencentcos.cn\\ndomain:apdcdn.com\\ndomain:apdcdn.net\\ndomain:smtcdns.com\\ndomain:tcdnlive.com\\ndomain:tcdnvod.com\\ndomain:tlivecdn.com\\ndomain:txlivecdn.com\\ndomain:dcloudlive.com\\ndomain:dcloudvod.com\\ndomain:cloudbase.cn\\ndomain:cloudbase.net\\ndomain:tcloudbase.com\\ndomain:my-qcloud.com\\ndomain:qcloudapps.com\\ndomain:tencentcloudapi.com\\ndomain:tencentyun.com\\ndomain:dnspod.cn\\ndomain:dnspod.com\\ndomain:wegame.com\\ndomain:wegame.com.cn\\ndomain:gtgres.com\\ndomain:gcloudsdk.com\\ndomain:gcloudcs.com\\ndomain:timibase.com\\ndomain:qqgameapp.com\\ndomain:yximg.cn\\ndomain:codm.com\\ndomain:midasbuy.com\\ndomain:gameloop.com\\ndomain:yuewen.com\\ndomain:qidian.com\\ndomain:onexmail.com\\ndomain:tapd.cn\\ndomain:tencentcs.com\\ndomain:apigwtencent.com\\ndomain:edgeone.app\\ndomain:dnsv1.com\\ngeosite:tencent"
+                val existing = rules.firstOrNull {
+                    it.outbound == -1L && (it.name == "腾讯直连" || it.domains.contains("domain:qq.com"))
+                }
+                if (existing != null) {
+                    val merged = (existing.domains.split("\\n") + tencentDomains.split("\\n"))
+                        .map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                    existing.domains = merged.joinToString("\\n")
+                    existing.enabled = true
+                    SagerDatabase.rulesDao.updateRule(existing)
+                } else {
+                    val tencentRule = RuleEntity(
+                        name = "腾讯直连",
+                        domains = tencentDomains,
+                        outbound = -1,
+                        enabled = true,
+                        userOrder = (rules.maxOfOrNull { it.userOrder } ?: 0L) + 1
+                    )
+                    tencentRule.id = SagerDatabase.rulesDao.createRule(tencentRule)
+                    val ordered = SagerDatabase.rulesDao.allRules().toMutableList()
+                    ordered.removeAll { it.id == tencentRule.id }
+                    val knownBlockIndex = ordered.indexOfLast {
+                        it.outbound == -2L && (it.port.contains("3478") ||
+                            it.ruleset.contains("category-ads-all") ||
+                            it.domains.contains("appcenter.ms"))
+                    }
+                    val insertAt = if (knownBlockIndex >= 0) knownBlockIndex + 1 else 0
+                    ordered.add(insertAt, tencentRule)
+                    ordered.forEachIndexed { index, rule ->
+                        val newOrder = (index + 1).toLong()
+                        if (rule.userOrder != newOrder) {
+                            rule.userOrder = newOrder
+                            SagerDatabase.rulesDao.updateRule(rule)
+                        }
+                    }
+                }
+                DataStore.tencentDirectRuleDefaultAdded = true
+                DataStore.tencentDirectRuleV2 = true
+                DataStore.tencentDirectRuleV3 = true
+                DataStore.tencentDirectRuleV4 = true
+                DataStore.tencentDirectRuleV5 = true
+                rules = SagerDatabase.rulesDao.allRules()
+            }
+        }
+        return rules"""),
 ])
 
 # VLESS encryption (enc): config generation + libcore wiring
@@ -975,16 +1150,16 @@ patch("app/src/main/java/io/nekohasekai/sagernet/ui/settings/VpnSettingsFragment
             summaryProvider = null
             value = io.nekohasekai.sagernet.TunImplementation.SING_TUN.toString()
             isEnabled = false
-            summary = getString(R.string.tun_native_summary)
+            summary = "Sing-Tun (官方最新原生协议栈)"
         }""",
      "        findPreference<SimpleMenuPreference>(Key.TUN_IMPLEMENTATION)?.onPreferenceChangeListener = reloadListener"),
 ])
 patch("app/src/main/res/values/arrays.xml", [
     ("""    <string-array name="tun_implementation">
-        <item>@string/tun_gvisor_label</item>
-        <item>@string/tun_system_label</item>
-        <item>@string/tun_mixed_label</item>
-        <item>@string/tun_sing_label</item>
+        <item>gVisor (兼容模式)</item>
+        <item>System (兼容模式)</item>
+        <item>Mixed (兼容模式)</item>
+        <item>Sing-Tun (官方最新 TUN / 推荐)</item>
     </string-array>""",
      """    <string-array name="tun_implementation">
         <item>Sing-Tun (官方最新原生协议栈 / 推荐)</item>
@@ -1229,11 +1404,6 @@ for _f in ["app/src/main/java/io/nekohasekai/sagernet/ui/AboutFragment.kt"] + \
     _s = _p.read_text()
     _ns = _s.replace("Own716/OwnBoxForAndroid", "MoonlitNeko/NekoProForAndroid")
     _ns = _ns.replace("OwnBox/${BuildConfig.VERSION_NAME}", "NekoPro/${BuildConfig.VERSION_NAME}")
-    _ns = _ns.replace("/main/nb4a.properties", "/preview/nb4a.properties")
-    _ns = _ns.replace("@main/nb4a.properties", "@preview/nb4a.properties")
-
-    _ns = _ns.replace('"beta1-1.15"', '"preview"')
-    _ns = _ns.replace('version.endsWith("-preview")', 'version.contains("preview")')
     if _ns != _s:
         _p.write_text(_ns)
         print(f"update-check repo -> NekoPro in {_f}")

@@ -1563,19 +1563,15 @@ _btn = """        <Preference
             app:key="fetchCertSha256"
             app:title="获取证书指纹" />
 """
+_allow_block = """        <SwitchPreferenceCompat
+            app:icon="@drawable/ic_notification_enhanced_encryption"
+            app:key="%s\""""
 patch("app/src/main/res/xml/standard_v2ray_preferences.xml", [
-    ('            app:key="allowInsecure"', _btn + '        <SwitchPreferenceCompat\n            app:key="allowInsecure"'),
+    (_allow_block % "allowInsecure", _btn + (_allow_block % "allowInsecure")),
 ], required=False)
-# fix duplicated Switch tag from insert above
-_sp = pathlib.Path("app/src/main/res/xml/standard_v2ray_preferences.xml")
-_ss = _sp.read_text().replace('        <SwitchPreferenceCompat\n        <SwitchPreferenceCompat\n', '        <SwitchPreferenceCompat\n')
-_sp.write_text(_ss)
 patch("app/src/main/res/xml/hysteria_preferences.xml", [
-    ('            app:key="serverAllowInsecure"', _btn + '        <SwitchPreferenceCompat\n            app:key="serverAllowInsecure"'),
+    (_allow_block % "serverAllowInsecure", _btn + (_allow_block % "serverAllowInsecure")),
 ], required=False)
-_hp = pathlib.Path("app/src/main/res/xml/hysteria_preferences.xml")
-_hs = _hp.read_text().replace('        <SwitchPreferenceCompat\n        <SwitchPreferenceCompat\n', '        <SwitchPreferenceCompat\n')
-_hp.write_text(_hs)
 patch("app/src/main/java/io/nekohasekai/sagernet/ui/profile/StandardV2RaySettingsActivity.kt", [
     ("        muxBrutal.preference.apply {",
      """        bindFetchCertSha256(

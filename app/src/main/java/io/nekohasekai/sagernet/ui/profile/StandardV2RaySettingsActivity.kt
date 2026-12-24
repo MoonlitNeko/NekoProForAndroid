@@ -181,6 +181,18 @@ abstract class StandardV2RaySettingsActivity : ProfileSettingsActivity<StandardV
             }
         }
 
+        bindFetchCertSha256(
+            address = { serverAddress.readStringFromCache() },
+            port = { serverPort.readStringFromCache().toIntOrNull() ?: 443 },
+            sni = { sni.readStringFromCache().ifBlank { host.readStringFromCache() } },
+            useQuic = false,
+        ) { fp ->
+            DataStore.profileCacheStore.putString(certificates.cacheName, fp)
+            (certificates.preference as? EditTextPreference)?.text = fp
+            DataStore.profileCacheStore.putBoolean(allowInsecure.cacheName, false)
+            (allowInsecure.preference as? SwitchPreferenceCompat)?.isChecked = false
+        }
+
         muxBrutal.preference.apply {
             updateMuxBrutal(muxBrutal.readBoolFromCache())
             this as SwitchPreferenceCompat

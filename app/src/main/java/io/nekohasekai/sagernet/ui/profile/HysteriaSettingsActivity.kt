@@ -68,6 +68,18 @@ class HysteriaSettingsActivity : ProfileSettingsActivity<HysteriaBean>() {
     ) {
         addPreferencesFromResource(R.xml.hysteria_preferences)
 
+        bindFetchCertSha256(
+            address = { DataStore.serverAddress },
+            port = { DataStore.serverPorts.substringBefore("-").substringBefore(",").trim().toIntOrNull() ?: 443 },
+            sni = { DataStore.serverSNI },
+            useQuic = true,
+        ) { fp ->
+            DataStore.serverPinSha256 = fp
+            findPreference<EditTextPreference>(Key.SERVER_PIN_SHA256)?.text = fp
+            DataStore.serverAllowInsecure = false
+            findPreference<SwitchPreferenceCompat>(Key.SERVER_ALLOW_INSECURE)?.isChecked = false
+        }
+
         val authType = findPreference<SimpleMenuPreference>(Key.SERVER_AUTH_TYPE)!!
         val authPayload = findPreference<EditTextPreference>(Key.SERVER_PASSWORD)!!
         authPayload.isVisible = authType.value != "${HysteriaBean.TYPE_NONE}"

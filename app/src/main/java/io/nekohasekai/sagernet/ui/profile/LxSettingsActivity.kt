@@ -3,6 +3,8 @@ package io.nekohasekai.sagernet.ui.profile
 import android.os.Bundle
 import androidx.preference.EditTextPreference
 import androidx.preference.PreferenceFragmentCompat
+import androidx.preference.SwitchPreferenceCompat
+import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.preference.EditTextPreferenceModifiers
@@ -44,6 +46,7 @@ abstract class LxSettingsActivity(
     private val preSharedKey = pbm.add(PreferenceBinding(Type.Text, "preSharedKey"))
     private val localId = pbm.add(PreferenceBinding(Type.Text, "localId"))
     private val remoteId = pbm.add(PreferenceBinding(Type.Text, "remoteId"))
+    private val certSha256 = pbm.add(PreferenceBinding(Type.Text, "certSha256"))
     private val extraJson = pbm.add(PreferenceBinding(Type.Text, "extraJson"))
 
     override fun LxBean.init() {
@@ -66,6 +69,19 @@ abstract class LxSettingsActivity(
         }
         listOf("password", "privateKey", "clientKey", "preSharedKey", "cookie").forEach { key ->
             findPreference<EditTextPreference>(key)?.summaryProvider = PasswordSummaryProvider
+        }
+        // TrustTunnel/MASQUE: fetch cert fingerprint (QUIC for MASQUE,
+        // TrustTunnel follows its HTTP/3 toggle).
+        bindFetchCertSha256(
+            address = { serverAddress.readStringFromCache() },
+            port = { serverPort.readStringFromCache().toIntOrNull() ?: 443 },
+            sni = { sni.readStringFromCache() },
+            useQuic = protocol == "masque" || quic.readBoolFromCache(),
+        ) { fp ->
+            DataStore.profileCacheStore.putString(certSha256.cacheName, fp)
+            findPreference<EditTextPreference>("certSha256")?.text = fp
+            DataStore.profileCacheStore.putBoolean(insecure.cacheName, false)
+            findPreference<SwitchPreferenceCompat>("insecure")?.isChecked = false
         }
     }
 }

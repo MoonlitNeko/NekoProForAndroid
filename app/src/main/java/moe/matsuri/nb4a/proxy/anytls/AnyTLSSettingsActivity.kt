@@ -3,6 +3,9 @@ package moe.matsuri.nb4a.proxy.anytls
 import android.os.Bundle
 import androidx.preference.EditTextPreference
 import androidx.preference.PreferenceFragmentCompat
+import androidx.preference.SwitchPreferenceCompat
+import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.ui.profile.bindFetchCertSha256
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.preference.EditTextPreferenceModifiers
@@ -53,6 +56,18 @@ class AnyTLSSettingsActivity : ProfileSettingsActivity<AnyTLSBean>() {
         }
         findPreference<EditTextPreference>("clientKey")!!.apply {
             summaryProvider = PasswordSummaryProvider
+        }
+
+        bindFetchCertSha256(
+            address = { serverAddress.readStringFromCache() },
+            port = { serverPort.readStringFromCache().toIntOrNull() ?: 443 },
+            sni = { sni.readStringFromCache() },
+            useQuic = false,
+        ) { fp ->
+            DataStore.profileCacheStore.putString(certificates.cacheName, fp)
+            findPreference<EditTextPreference>("certificates")?.text = fp
+            DataStore.profileCacheStore.putBoolean(allowInsecure.cacheName, false)
+            findPreference<SwitchPreferenceCompat>("allowInsecure")?.isChecked = false
         }
     }
 }

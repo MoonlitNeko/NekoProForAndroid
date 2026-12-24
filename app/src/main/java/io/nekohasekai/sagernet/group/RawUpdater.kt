@@ -306,6 +306,16 @@ object RawUpdater : GroupUpdater() {
                         proxy.caText = subCertSha256
                         proxy.allowInsecure = false
                     }
+                    is AnyTLSBean -> {
+                        proxy.certificates = subCertSha256
+                        proxy.allowInsecure = false
+                    }
+                    is io.nekohasekai.sagernet.fmt.lx.LxBean -> {
+                        if (proxy.protocol == "trusttunnel" || proxy.protocol == "masque") {
+                            proxy.certSha256 = subCertSha256
+                            proxy.insecure = false
+                        }
+                    }
                 }
             }
         }

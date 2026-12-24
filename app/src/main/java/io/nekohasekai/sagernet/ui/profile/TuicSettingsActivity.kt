@@ -63,6 +63,18 @@ class TuicSettingsActivity : ProfileSettingsActivity<TuicBean>() {
         findPreference<EditTextPreference>(Key.SERVER_PASSWORD)!!.apply {
             summaryProvider = PasswordSummaryProvider
         }
+
+        bindFetchCertSha256(
+            address = { DataStore.serverAddress },
+            port = { DataStore.serverPort },
+            sni = { DataStore.serverSNI },
+            useQuic = true,
+        ) { fp ->
+            DataStore.serverCertificates = fp
+            findPreference<EditTextPreference>(Key.SERVER_CERTIFICATES)?.text = fp
+            DataStore.serverAllowInsecure = false
+            findPreference<SwitchPreferenceCompat>(Key.SERVER_ALLOW_INSECURE)?.isChecked = false
+        }
     }
 
 }

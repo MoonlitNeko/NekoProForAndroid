@@ -37,6 +37,7 @@ public class LxBean extends AbstractBean {
     public String preSharedKey; // ikev2
     public String localId; // ikev2
     public String remoteId; // ikev2
+    public String certSha256; // TLS cert SHA-256 pin (trusttunnel/masque)
     public String extraJson; // advanced: extra sing-box fields merged into the outbound/endpoint
 
     @Override
@@ -68,13 +69,14 @@ public class LxBean extends AbstractBean {
         if (preSharedKey == null) preSharedKey = "";
         if (localId == null) localId = "";
         if (remoteId == null) remoteId = "";
+        if (certSha256 == null) certSha256 = "";
         if (extraJson == null) extraJson = "";
         super.initializeDefaultValues();
     }
 
     @Override
     public void serialize(ByteBufferOutput output) {
-        output.writeInt(1); // version
+        output.writeInt(2); // version
         super.serialize(output);
         output.writeString(protocol);
         output.writeString(username);
@@ -99,6 +101,7 @@ public class LxBean extends AbstractBean {
         output.writeString(localId);
         output.writeString(remoteId);
         output.writeString(extraJson);
+        output.writeString(certSha256);
     }
 
     @Override
@@ -128,6 +131,7 @@ public class LxBean extends AbstractBean {
         localId = input.readString();
         remoteId = input.readString();
         extraJson = input.readString();
+        certSha256 = version >= 2 ? input.readString() : "";
     }
 
     @NotNull

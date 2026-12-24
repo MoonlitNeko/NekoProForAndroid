@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.fmt.tuic
 
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.fmt.hysteria.normalizeHysteriaPinSha256
 import io.nekohasekai.sagernet.ktx.linkBuilder
 import io.nekohasekai.sagernet.ktx.toLink
 import io.nekohasekai.sagernet.ktx.urlSafe
@@ -47,6 +48,15 @@ fun parseTuic(url: String): TuicBean {
         link.queryParameter("allow_insecure")?.let {
             if (it == "1") allowInsecure = true
         }
+        (link.queryParameter("pcs") ?: link.queryParameter("pinSHA256")
+            ?: link.queryParameter("certificate_sha256"))?.trim()
+            ?.takeIf {
+                runCatching { DataStore.certSha256Pinning }.getOrDefault(true) &&
+                    normalizeHysteriaPinSha256(it).isNotEmpty()
+            }?.let {
+                caText = it
+                allowInsecure = false
+            }
         link.queryParameter("disable_sni")?.let {
             if (it == "1") disableSNI = true
         }
@@ -90,11 +100,21 @@ fun buildSingBoxOutboundTuicBean(bean: TuicBean): SingBoxOptions.Outbound_TUICOp
             if (bean.alpn.isNotBlank()) {
                 alpn = bean.alpn.listByLineOrComma()
             }
-            if (bean.caText.isNotBlank()) {
+            val pinnedCertSha256 = if (!runCatching { DataStore.certSha256Pinning }.getOrDefault(true) ||
+                bean.caText.contains("BEGIN CERTIFICATE")
+            ) {
+                emptyList()
+            } else {
+                normalizeHysteriaPinSha256(bean.caText)
+            }
+            if (pinnedCertSha256.isNotEmpty()) {
+                certificate_sha256 = pinnedCertSha256
+            } else if (bean.caText.isNotBlank()) {
                 certificate = bean.caText
             }
             disable_sni = bean.disableSNI
-            insecure = bean.allowInsecure || DataStore.globalAllowInsecure
+            insecure = if (pinnedCertSha256.isNotEmpty()) false
+                else bean.allowInsecure || DataStore.globalAllowInsecure
             enabled = true
         }
     }

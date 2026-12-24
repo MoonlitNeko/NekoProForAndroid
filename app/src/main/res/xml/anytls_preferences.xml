@@ -50,6 +50,10 @@
             app:icon="@drawable/ic_settings_password"
             app:key="clientKey"
             app:title="@string/mtls_client_key" />
+        <Preference
+            app:icon="@drawable/ic_baseline_vpn_key_24"
+            app:key="fetchCertSha256"
+            app:title="获取证书指纹" />
         <SwitchPreferenceCompat
             app:icon="@drawable/ic_notification_enhanced_encryption"
             app:key="allowInsecure"

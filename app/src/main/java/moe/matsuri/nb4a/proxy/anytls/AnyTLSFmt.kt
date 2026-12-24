@@ -1,6 +1,7 @@
 package moe.matsuri.nb4a.proxy.anytls
 
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.fmt.hysteria.normalizeHysteriaPinSha256
 import io.nekohasekai.sagernet.ktx.blankAsNull
 import io.nekohasekai.sagernet.ktx.linkBuilder
 import io.nekohasekai.sagernet.ktx.toLink
@@ -31,10 +32,22 @@ fun buildSingBoxOutboundAnyTLSBean(
         tls = SingBoxOptions.OutboundTLSOptions().apply {
             enabled = true
             server_name = bean.sni.blankAsNull()
-            insecure = bean.allowInsecure || globalAllowInsecure
+            val pinnedCertSha256 = if (!runCatching { DataStore.certSha256Pinning }.getOrDefault(true) ||
+                bean.certificates.contains("BEGIN CERTIFICATE")
+            ) {
+                emptyList()
+            } else {
+                normalizeHysteriaPinSha256(bean.certificates)
+            }
+            insecure = if (pinnedCertSha256.isNotEmpty()) false
+                else bean.allowInsecure || globalAllowInsecure
             alpn = bean.alpn.blankAsNull()?.listByLineOrComma()
-            bean.certificates.blankAsNull()?.let {
-                certificate = it
+            if (pinnedCertSha256.isNotEmpty()) {
+                certificate_sha256 = pinnedCertSha256
+            } else {
+                bean.certificates.blankAsNull()?.let {
+                    certificate = it
+                }
             }
             bean.clientCertificate.blankAsNull()?.trim()?.let { cert ->
                 if (isCertificateFilePath(cert)) {
@@ -122,6 +135,15 @@ fun parseAnytls(url: String): AnyTLSBean {
         link.queryParameter("insecure")?.also {
             allowInsecure = it == "1" || it == "true"
         }
+        (link.queryParameter("pcs") ?: link.queryParameter("pinSHA256")
+            ?: link.queryParameter("certificate_sha256"))?.trim()
+            ?.takeIf {
+                runCatching { DataStore.certSha256Pinning }.getOrDefault(true) &&
+                    normalizeHysteriaPinSha256(it).isNotEmpty()
+            }?.let {
+                certificates = it
+                allowInsecure = false
+            }
         link.queryParameter("fp")?.let {
             utlsFingerprint = it
         }

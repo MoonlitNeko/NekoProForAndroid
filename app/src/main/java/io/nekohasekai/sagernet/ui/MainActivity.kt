@@ -381,6 +381,9 @@ class MainActivity : ThemedActivity(),
         }
 
         setContentView(binding.root)
+        // 🎄 Christmas snowfall overlay (non-touchable, on top)
+        binding.root.addView(SnowfallView(this), ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         applyBottomBarLayoutStyle()
         currentMainFragment =
             supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment

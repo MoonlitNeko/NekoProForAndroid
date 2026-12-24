@@ -53,7 +53,15 @@ object LiveUpdateFormatter {
         val title: String,
         val content: String,
         val subText: String,
-    )
+    ) {
+        fun render(info: LiveUpdateInfo, fallbackTitle: String = ""): LiveUpdateCard =
+            LiveUpdateCard(
+                collapsed = LiveUpdateFormatter.format(collapsed, info),
+                title = LiveUpdateFormatter.format(title, info).ifBlank { fallbackTitle },
+                content = LiveUpdateFormatter.format(content, info),
+                summary = LiveUpdateFormatter.format(subText, info),
+            )
+    }
 
     data class LiveUpdateInfo(
         val profileName: String,

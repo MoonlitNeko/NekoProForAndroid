@@ -2655,12 +2655,23 @@ fun buildConfig(
                 val tencentInfraSuffixes = listOf(
                     "tencentcs.com", "apigwtencent.com", "edgeone.app", "dnsv1.com"
                 )
-                route.rules.add(userRulesStartIndex, Rule_DefaultOptions().apply {
+                // 1.1.0.17：腾讯判定移入 topRouteRules、紧跟嗅探之后，
+                // 排在远程 DNS 隔离/落地探针/Google Play 等一切顶层
+                // 代理规则之前。上一版放在用户规则最前面仍在顶层规则
+                // 之后，探针仍被顶层规则截走显示新加坡。
+                val topInsertIdx = (topRouteRules.indexOfFirst {
+                    (it as? Rule_DefaultOptions)?.action == "sniff"
+                } + 1).coerceAtLeast(0)
+                topRouteRules.add(topInsertIdx, Rule_DefaultOptions().apply {
                     domain_suffix = tencentInfraSuffixes
                     outbound = TAG_DIRECT
                 })
                 dns.rules.add(0, DNSRule_DefaultOptions().apply {
                     domain_suffix = tencentInfraSuffixes
+                    server = "dns-direct"
+                })
+                dns.rules.add(0, DNSRule_DefaultOptions().apply {
+                    rule_set = mutableListOf("geosite:tencent", "geosite:cn")
                     server = "dns-direct"
                 })
                 // 腾讯地址段（整段分配 + 原有快照合并，见下）抽成变量，
@@ -2723,7 +2734,7 @@ fun buildConfig(
                 // 类规则（geoip）之前，但代理域名规则排在 geoip 前面，
                 // 探针主机名先被代理规则抢走，根本走不到 ASN/geoip，
                 // 目标 IP 明明在整段内仍显示海外出口。
-                route.rules.add(userRulesStartIndex + 1, Rule_DefaultOptions().apply {
+                topRouteRules.add(topInsertIdx + 1, Rule_DefaultOptions().apply {
                     ip_cidr = tencentPrefixes
                     outbound = TAG_DIRECT
                 })
@@ -2731,15 +2742,7 @@ fun buildConfig(
                 // 代理出站规则，哪个靠前用哪个。IP 直连判定必须排在
                 // 任何代理判定之前，否则假 IP 流量先被代理域名规则
                 // 抢走；直连域名规则在它之前仍先行匹配，不受影响。
-                val firstIpRuleIdx = (userRulesStartIndex + 2 until route.rules.size).firstOrNull { idx ->
-                    val r = route.rules[idx] as? Rule_DefaultOptions
-                    r != null && r.action == null &&
-                        (!r.ip_cidr.isNullOrEmpty() ||
-                            r.rule_set?.any { it.contains("geoip") } == true ||
-                            (r.outbound != null && r.outbound != TAG_DIRECT &&
-                                r.outbound != TAG_BYPASS))
-                }
-                val insertIdx = firstIpRuleIdx ?: route.rules.size
+                val insertIdx = topInsertIdx + 2
                 // 腾讯 ASN 直连（resolve 后版）：腾讯 CDN 会把海外调度
                 // IP 给国内解析器，geoip:cn 按国家判不出来，但目标 IP
                 // 仍属腾讯网络。按整段分配覆盖 43.128.0.0/12、
@@ -2748,7 +2751,7 @@ fun buildConfig(
                 // 与原有快照合并去重。副作用：这些整段基本都是腾讯云/
                 // 腾讯 CDN，海外腾讯云站点也会直连、不走代理。
                 // 内嵌避免远程规则集下载失败拖垮启动。
-                route.rules.add(insertIdx, Rule_DefaultOptions().apply {
+                topRouteRules.add(insertIdx + 1, Rule_DefaultOptions().apply {
                     ip_cidr = tencentPrefixes
                     outbound = TAG_DIRECT
                 })
@@ -2760,7 +2763,7 @@ fun buildConfig(
                 // prefer_ipv4 双栈、优先 v6 时 prefer_ipv6），不会把
                 // IPv6 目标漏掉（禁用 v6 时 v6 本就被顶层规则拒绝）。
                 // 解析出的 IP 只用于路由判定，代理出站仍收到域名。
-                route.rules.add(insertIdx, Rule_DefaultOptions().apply {
+                topRouteRules.add(insertIdx, Rule_DefaultOptions().apply {
                     action = "resolve"
                     server = "dns-direct"
                     strategy = genDomainStrategy(true)

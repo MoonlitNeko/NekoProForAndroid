@@ -38,9 +38,9 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.17"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.17"),
-    ("VERSION_CODE=632", "VERSION_CODE=657"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.18"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.18"),
+    ("VERSION_CODE=632", "VERSION_CODE=658"),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.9"),
 ])
 
@@ -1251,8 +1251,7 @@ patch("app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt", [
                 // 前后两处直连规则共用同一份。
                 val tencentPrefixes = listOf(
                         "1.12.0.0/14", "1.116.0.0/15", "1.201.184.0/22", "1.201.188.0/23",
-                        "42.187.128.0/17", "42.192.0.0/15", "42.194.128.0/17", "43.128.0.0/12",
-                        "43.144.0.0/15", "43.152.0.0/13", "43.160.0.0/12", "43.176.0.0/14",
+                        "42.187.128.0/17", "42.192.0.0/15", "42.194.128.0/17", "43.128.0.0/11", "43.160.0.0/12", "43.176.0.0/14",
                         "43.180.0.0/16", "43.242.252.0/22", "43.247.196.0/22", "45.40.192.0/18",
                         "49.51.32.0/20", "49.51.48.0/22", "49.51.52.0/23", "49.51.64.0/20",
                         "49.51.80.0/21", "49.51.128.0/18", "49.51.192.0/19", "49.51.224.0/23",
@@ -1318,8 +1317,8 @@ patch("app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt", [
                 val insertIdx = topInsertIdx + 2
                 // 腾讯 ASN 直连（resolve 后版）：腾讯 CDN 会把海外调度
                 // IP 给国内解析器，geoip:cn 按国家判不出来，但目标 IP
-                // 仍属腾讯网络。按整段分配覆盖 43.128.0.0/12、
-                // 43.152.0.0/13、43.160.0.0/12 与 IPv6 240d:c000::/24
+                // 仍属腾讯网络。按整段分配覆盖 43.128.0.0/11（128-159，含此前漏掉的
+                // 43.146-151 ACE 新加坡段）、43.160.0.0/12 与 IPv6 240d:c000::/24
                 // 等（ACEVILLE/Tencent Cloud，含 AS139341 海外 ACE），
                 // 与原有快照合并去重。副作用：这些整段基本都是腾讯云/
                 // 腾讯 CDN，海外腾讯云站点也会直连、不走代理。

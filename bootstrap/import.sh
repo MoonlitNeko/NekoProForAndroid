@@ -38,10 +38,10 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.21"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.21"),
-    ("VERSION_CODE=632", "VERSION_CODE=661"),
-    ("LATEST_RELEASE_VERSION=26.12.12", "LATEST_RELEASE_VERSION=1.1.0.21"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.22"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.22"),
+    ("VERSION_CODE=632", "VERSION_CODE=662"),
+    ("LATEST_RELEASE_VERSION=26.12.12", "LATEST_RELEASE_VERSION=1.1.0.22"),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.9"),
 ])
 
@@ -1554,6 +1554,60 @@ if _utils.exists():
     if _ns != _s:
         _utils.write_text(_ns)
         print("isPreview -> version-name based")
+
+
+# Manual "fetch certificate fingerprint" button (like v2rayNG): in node
+# edit pages, connect to the server and fill leaf cert SHA-256.
+_btn = """        <Preference
+            app:icon="@drawable/ic_baseline_vpn_key_24"
+            app:key="fetchCertSha256"
+            app:title="获取证书指纹" />
+"""
+patch("app/src/main/res/xml/standard_v2ray_preferences.xml", [
+    ('            app:key="allowInsecure"', _btn + '        <SwitchPreferenceCompat\n            app:key="allowInsecure"'),
+], required=False)
+# fix duplicated Switch tag from insert above
+_sp = pathlib.Path("app/src/main/res/xml/standard_v2ray_preferences.xml")
+_ss = _sp.read_text().replace('        <SwitchPreferenceCompat\n        <SwitchPreferenceCompat\n', '        <SwitchPreferenceCompat\n')
+_sp.write_text(_ss)
+patch("app/src/main/res/xml/hysteria_preferences.xml", [
+    ('            app:key="serverAllowInsecure"', _btn + '        <SwitchPreferenceCompat\n            app:key="serverAllowInsecure"'),
+], required=False)
+_hp = pathlib.Path("app/src/main/res/xml/hysteria_preferences.xml")
+_hs = _hp.read_text().replace('        <SwitchPreferenceCompat\n        <SwitchPreferenceCompat\n', '        <SwitchPreferenceCompat\n')
+_hp.write_text(_hs)
+patch("app/src/main/java/io/nekohasekai/sagernet/ui/profile/StandardV2RaySettingsActivity.kt", [
+    ("        muxBrutal.preference.apply {",
+     """        bindFetchCertSha256(
+            address = { serverAddress.readStringFromCache() },
+            port = { serverPort.readStringFromCache().toIntOrNull() ?: 443 },
+            sni = { sni.readStringFromCache().ifBlank { host.readStringFromCache() } },
+            useQuic = false,
+        ) { fp ->
+            DataStore.profileCacheStore.putString(certificates.cacheName, fp)
+            (certificates.preference as? EditTextPreference)?.text = fp
+            DataStore.profileCacheStore.putBoolean(allowInsecure.cacheName, false)
+            (allowInsecure.preference as? SwitchPreferenceCompat)?.isChecked = false
+        }
+
+        muxBrutal.preference.apply {"""),
+])
+patch("app/src/main/java/io/nekohasekai/sagernet/ui/profile/HysteriaSettingsActivity.kt", [
+    ("        val authType = findPreference<SimpleMenuPreference>(Key.SERVER_AUTH_TYPE)!!",
+     """        bindFetchCertSha256(
+            address = { DataStore.serverAddress },
+            port = { DataStore.serverPorts.substringBefore("-").substringBefore(",").trim().toIntOrNull() ?: 443 },
+            sni = { DataStore.serverSNI },
+            useQuic = true,
+        ) { fp ->
+            DataStore.serverPinSha256 = fp
+            findPreference<EditTextPreference>(Key.SERVER_PIN_SHA256)?.text = fp
+            DataStore.serverAllowInsecure = false
+            findPreference<SwitchPreferenceCompat>(Key.SERVER_ALLOW_INSECURE)?.isChecked = false
+        }
+
+        val authType = findPreference<SimpleMenuPreference>(Key.SERVER_AUTH_TYPE)!!"""),
+])
 
 
 PY

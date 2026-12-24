@@ -2625,14 +2625,26 @@ fun buildConfig(
                 }
                 if (geoipIdx != null) {
                     val geoipRule = route.rules.removeAt(geoipIdx)
+                    // 1.1.0.21：resolve 只对国内/腾讯域名走 dns-direct。
+                    // 无条件 dns-direct 会把国外域名（YouTube 等）用国内
+                    // 解析器解析，拿到污染/假 IP（s.youtube.com ->
+                    // 185.45.5.35）后打不开；国外域名不 resolve，
+                    // 交代理远程解析。
                     route.rules.add(Rule_DefaultOptions().apply {
+                        rule_set = mutableListOf("geosite:tencent", "geosite:cn")
                         action = "resolve"
                         server = "dns-direct"
                         strategy = genDomainStrategy(true)
                     })
                     route.rules.add(geoipRule)
                 } else {
+                    // 1.1.0.21：resolve 只对国内/腾讯域名走 dns-direct。
+                    // 无条件 dns-direct 会把国外域名（YouTube 等）用国内
+                    // 解析器解析，拿到污染/假 IP（s.youtube.com ->
+                    // 185.45.5.35）后打不开；国外域名不 resolve，
+                    // 交代理远程解析。
                     route.rules.add(Rule_DefaultOptions().apply {
+                        rule_set = mutableListOf("geosite:tencent", "geosite:cn")
                         action = "resolve"
                         server = "dns-direct"
                         strategy = genDomainStrategy(true)
@@ -2779,19 +2791,28 @@ fun buildConfig(
                 // 与原有快照合并去重。副作用：这些整段基本都是腾讯云/
                 // 腾讯 CDN，海外腾讯云站点也会直连、不走代理。
                 // 内嵌避免远程规则集下载失败拖垮启动。
-                topRouteRules.add(insertIdx + 1, Rule_DefaultOptions().apply {
+                topRouteRules.add(insertIdx + 2, Rule_DefaultOptions().apply {
                     ip_cidr = tencentPrefixes
                     outbound = TAG_DIRECT
                 })
-                // resolve 无条件插入（不再只限 FakeDNS/智能分流）：
-                // 域名流量先经 dns-direct 解析出真实 IP，紧接着的腾讯
-                // ASN 规则和后面的 geoip 规则才能匹配；纯 IP 流量无
-                // 域名，resolve 自动跳过。策略跟随 IPv6 模式
-                // （genDomainStrategy：禁用 v6 时 ipv4_only、启用时
-                // prefer_ipv4 双栈、优先 v6 时 prefer_ipv6），不会把
-                // IPv6 目标漏掉（禁用 v6 时 v6 本就被顶层规则拒绝）。
-                // 解析出的 IP 只用于路由判定，代理出站仍收到域名。
+                // 1.1.0.21：resolve 改为有条件——只对国内/腾讯判定
+                // 需要的域名走 dns-direct（geosite:cn/geosite:tencent
+                // 与腾讯基础设施后缀），解析出真实 IP 后紧接着的腾讯
+                // ASN 规则和后面的 geoip 规则才能匹配。上一版无条件
+                // dns-direct 把国外域名也用国内解析器解析，YouTube
+                // 等拿到污染假 IP（s.youtube.com -> 185.45.5.35 /
+                // 2001::1）直接打不开；国外域名现在不 resolve，
+                // 保持域名交代理远程解析。纯 IP 流量无域名，
+                // resolve 自动跳过。策略跟随 IPv6 模式
+                // （genDomainStrategy），解析出的 IP 只用于路由判定。
                 topRouteRules.add(insertIdx, Rule_DefaultOptions().apply {
+                    rule_set = mutableListOf("geosite:tencent", "geosite:cn")
+                    action = "resolve"
+                    server = "dns-direct"
+                    strategy = genDomainStrategy(true)
+                })
+                topRouteRules.add(insertIdx + 1, Rule_DefaultOptions().apply {
+                    domain_suffix = tencentInfraSuffixes
                     action = "resolve"
                     server = "dns-direct"
                     strategy = genDomainStrategy(true)

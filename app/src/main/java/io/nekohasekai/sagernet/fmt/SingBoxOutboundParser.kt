@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.fmt
 
+import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.fmt.http.HttpBean
 import io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean
 import io.nekohasekai.sagernet.fmt.hysteria.normalizeHysteriaPinSha256
@@ -412,6 +413,13 @@ private fun StandardV2RayBean.applySingBoxTLS(tls: SingBoxTLSFields?) {
     alpn = tls.alpn
     allowInsecure = tls.allowInsecure
     certificates = tls.certificates
+    if (certificates.isBlank() &&
+        runCatching { DataStore.certSha256Pinning }.getOrDefault(true) &&
+        normalizeHysteriaPinSha256(tls.certificateSha256).isNotEmpty()
+    ) {
+        certificates = tls.certificateSha256
+        allowInsecure = false
+    }
     utlsFingerprint = tls.utlsFingerprint
     realityPubKey = tls.realityPubKey
     realityShortId = tls.realityShortId

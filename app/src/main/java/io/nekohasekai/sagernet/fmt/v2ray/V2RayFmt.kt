@@ -4,6 +4,7 @@ import android.text.TextUtils
 import com.google.gson.Gson
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.fmt.http.HttpBean
+import io.nekohasekai.sagernet.fmt.hysteria.normalizeHysteriaPinSha256
 import io.nekohasekai.sagernet.fmt.trojan.TrojanBean
 import io.nekohasekai.sagernet.ktx.*
 import moe.matsuri.nb4a.SingBoxOptions.*
@@ -260,6 +261,19 @@ fun StandardV2RayBean.parseDuckSoft(url: HttpUrl, defaultName: String? = null) {
             url.queryParameter("cert")?.let {
                 certificates = it
             }
+            // 证书 SHA 指纹（pcs/pinSHA256 等）：填入节点后不用开
+            // 禁用证书检查，导入时自动关 allowInsecure。
+            (url.queryParameter("pcs") ?: url.queryParameter("pinSHA256")
+                ?: url.queryParameter("pin_sha256")
+                ?: url.queryParameter("certificate_sha256")
+                ?: url.queryParameter("certSha256"))?.trim()
+                ?.takeIf {
+                    runCatching { DataStore.certSha256Pinning }.getOrDefault(true) &&
+                        normalizeHysteriaPinSha256(it).isNotEmpty()
+                }?.let {
+                    certificates = it
+                    allowInsecure = false
+                }
             url.queryParameter("pbk")?.let {
                 realityPubKey = it
             }
@@ -886,7 +900,19 @@ fun buildSingBoxOutboundTLS(bean: StandardV2RayBean): OutboundTLSOptions? {
     if (bean !is TrojanBean && bean.security != "tls" && bean.security != "reality" && bean.realityPubKey.isBlank()) return null
     return OutboundTLSOptions().apply {
         enabled = true
-        insecure = bean.allowInsecure || runCatching { DataStore.globalAllowInsecure }.getOrDefault(false)
+        // certificates 字段里是 SHA-256 指纹时走 certificate_sha256
+        // pinning 并强制 insecure=false（有 pin 就不用禁用证书检查）；
+        // 是 PEM 文本时仍走 certificate。
+        val pinnedCertSha256 = if (!runCatching { DataStore.certSha256Pinning }.getOrDefault(true) ||
+            bean.certificates.contains("BEGIN CERTIFICATE")
+        ) {
+            emptyList()
+        } else {
+            normalizeHysteriaPinSha256(bean.certificates)
+        }
+        insecure = if (pinnedCertSha256.isNotEmpty()) false
+            else bean.allowInsecure || runCatching { DataStore.globalAllowInsecure }.getOrDefault(false)
+        if (pinnedCertSha256.isNotEmpty()) certificate_sha256 = pinnedCertSha256
         val trimmedSni = bean.sni?.trim()
         server_name = trimmedSni.takeIf { !it.isNullOrBlank() } ?: bean.serverAddress?.trim()
         if (bean.alpn.isNotBlank()) {
@@ -901,7 +927,11 @@ fun buildSingBoxOutboundTLS(bean: StandardV2RayBean): OutboundTLSOptions? {
         } else if (bean.type == "xhttp" || bean.type == "splithttp") {
             alpn = listOf("h2", "http/1.1")
         }
-        if (bean.certificates.isNotBlank()) certificate = bean.certificates
+        if (bean.certificates.isNotBlank() && pinnedCertSha256.isEmpty() &&
+            normalizeHysteriaPinSha256(bean.certificates).isEmpty()
+        ) {
+            certificate = bean.certificates
+        }
         var fp = bean.utlsFingerprint?.trim()?.lowercase()
         if (bean.realityPubKey.isNotBlank()) {
             reality = OutboundRealityOptions().apply {
@@ -1003,7 +1033,8 @@ fun buildSingBoxOutboundStandardV2RayBean(bean: StandardV2RayBean): Outbound {
                     if (server_name.isNullOrBlank()) {
                         server_name = bean.sni.takeIf { it.isNotBlank() } ?: bean.serverAddress
                     }
-                    insecure = bean.allowInsecure || runCatching { DataStore.globalAllowInsecure }.getOrDefault(false)
+                    insecure = if (!certificate_sha256.isNullOrEmpty()) false
+                        else bean.allowInsecure || runCatching { DataStore.globalAllowInsecure }.getOrDefault(false)
                 }
                 transport = buildSingBoxOutboundStreamSettings(bean)
             }

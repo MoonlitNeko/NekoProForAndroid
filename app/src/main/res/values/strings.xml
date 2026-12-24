@@ -862,6 +862,8 @@
     <string name="allow_insecure_on_request_sum">Disable certificate checking when updating
         subscriptions</string>
     <string name="global_allow_insecure">Always allow insecure</string>
+    <string name="cert_sha256_pinning">Certificate SHA-256 pinning</string>
+    <string name="cert_sha256_pinning_summary">Fill subscription certificate fingerprints into nodes and verify by pinning instead of disabling certificate checks. Turn off to not generate pinning.</string>
     <string name="fragment_settings">Fragment Settings</string>
     <string name="enable_tls_fragment">Enable TLS Client Hello Fragment</string>
     <string name="fragment_length">Fragment Length (min-max)</string>

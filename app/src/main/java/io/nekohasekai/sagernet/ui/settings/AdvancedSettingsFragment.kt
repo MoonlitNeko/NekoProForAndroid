@@ -42,6 +42,7 @@ class AdvancedSettingsFragment : BaseSettingsPreferenceFragment() {
 
         findPreference<Preference>(Key.NETWORK_CHANGE_RESET_CONNECTIONS)?.onPreferenceChangeListener = reloadListener
         findPreference<Preference>(Key.WAKE_RESET_CONNECTIONS)?.onPreferenceChangeListener = reloadListener
+        findPreference<Preference>(Key.CERT_SHA256_PINNING)?.onPreferenceChangeListener = reloadListener
         findPreference<Preference>(Key.GLOBAL_ALLOW_INSECURE)?.onPreferenceChangeListener = reloadListener
         findPreference<Preference>(Key.ALLOW_INSECURE_ON_REQUEST)?.onPreferenceChangeListener = reloadListener
         findPreference<Preference>(Key.APP_TLS_VERSION)?.onPreferenceChangeListener = reloadListener

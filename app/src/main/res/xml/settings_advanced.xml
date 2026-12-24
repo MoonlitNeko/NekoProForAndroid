@@ -74,6 +74,13 @@
     <PreferenceCategory app:title="@string/cag_advanced_security">
 
         <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:icon="@drawable/solar_shield_warning_linear"
+            app:key="certSha256Pinning"
+            app:summary="@string/cert_sha256_pinning_summary"
+            app:title="@string/cert_sha256_pinning" />
+
+        <SwitchPreferenceCompat
             app:icon="@drawable/solar_shield_warning_linear"
             app:key="globalAllowInsecure"
             app:title="@string/global_allow_insecure" />

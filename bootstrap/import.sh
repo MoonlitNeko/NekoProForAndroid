@@ -317,6 +317,33 @@ patch("libcore/protocol/vless/xhttp/client.go", [
      "\t\t\tdialer2 = sbDialer.NewDetour(outboundManager, options2.Detour, false) // lx rc.9: NewDetour returns only the dialer"),
 ])
 
+# OwnBox beta .43 calls Templates.render(...) (AppearanceSettingsFragment,
+# ServiceNotification) but never defines it; add it using the existing
+# format() so the four template slots render into a LiveUpdateCard.
+patch("app/src/main/java/io/nekohasekai/sagernet/bg/LiveUpdateFormatter.kt", [
+    ("""    data class Templates(
+        val collapsed: String,
+        val title: String,
+        val content: String,
+        val subText: String,
+    )""",
+     """    data class Templates(
+        val collapsed: String,
+        val title: String,
+        val content: String,
+        val subText: String,
+    ) {
+        fun render(info: LiveUpdateInfo, fallbackTitle: String = ""): LiveUpdateCard {
+            return LiveUpdateCard(
+                collapsed = format(collapsed, info).ifBlank { fallbackTitle },
+                title = format(title, info).ifBlank { fallbackTitle },
+                content = format(content, info),
+                summary = format(subText, info),
+            )
+        }
+    }"""),
+])
+
 # XHTTP: OwnBox defaults no_grpc_header=true, which breaks stream-one
 # behind Cloudflare/CDN (gRPC content type keys response streaming).
 patch("app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/V2RayFmt.kt", [

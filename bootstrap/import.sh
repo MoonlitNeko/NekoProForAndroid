@@ -38,10 +38,10 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.20"),
-    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.20"),
-    ("VERSION_CODE=632", "VERSION_CODE=660"),
-    ("LATEST_RELEASE_VERSION=26.12.12", "LATEST_RELEASE_VERSION=1.1.0.20"),
+    ("VERSION_NAME=26.12.12", "VERSION_NAME=1.1.0.21"),
+    ("PRE_VERSION_NAME=26.11.8.34-preview", "PRE_VERSION_NAME=1.1.0.21"),
+    ("VERSION_CODE=632", "VERSION_CODE=661"),
+    ("LATEST_RELEASE_VERSION=26.12.12", "LATEST_RELEASE_VERSION=1.1.0.21"),
     ("SINGBOX_VERSION=v1.15.0-beta.1", "SINGBOX_VERSION=v1.15.0-lx.1-rc.9"),
 ])
 
@@ -1191,7 +1191,13 @@ patch("app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt", [
                         strategy = genDomainStrategy(true)
                     })
                     route.rules.add(geoipRule)""",
-     """                    route.rules.add(Rule_DefaultOptions().apply {
+     """                    // 1.1.0.21：resolve 只对国内/腾讯域名走 dns-direct。
+                    // 无条件 dns-direct 会把国外域名（YouTube 等）用国内
+                    // 解析器解析，拿到污染/假 IP（s.youtube.com ->
+                    // 185.45.5.35）后打不开；国外域名不 resolve，
+                    // 交代理远程解析。
+                    route.rules.add(Rule_DefaultOptions().apply {
+                        rule_set = mutableListOf("geosite:tencent", "geosite:cn")
                         action = "resolve"
                         server = "dns-direct"
                         strategy = genDomainStrategy(true)
@@ -1206,7 +1212,13 @@ patch("app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt", [
             }
 
             route.rules.addAll(0, topRouteRules)""",
-     """                    route.rules.add(Rule_DefaultOptions().apply {
+     """                    // 1.1.0.21：resolve 只对国内/腾讯域名走 dns-direct。
+                    // 无条件 dns-direct 会把国外域名（YouTube 等）用国内
+                    // 解析器解析，拿到污染/假 IP（s.youtube.com ->
+                    // 185.45.5.35）后打不开；国外域名不 resolve，
+                    // 交代理远程解析。
+                    route.rules.add(Rule_DefaultOptions().apply {
+                        rule_set = mutableListOf("geosite:tencent", "geosite:cn")
                         action = "resolve"
                         server = "dns-direct"
                         strategy = genDomainStrategy(true)
@@ -1353,19 +1365,28 @@ patch("app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt", [
                 // 与原有快照合并去重。副作用：这些整段基本都是腾讯云/
                 // 腾讯 CDN，海外腾讯云站点也会直连、不走代理。
                 // 内嵌避免远程规则集下载失败拖垮启动。
-                topRouteRules.add(insertIdx + 1, Rule_DefaultOptions().apply {
+                topRouteRules.add(insertIdx + 2, Rule_DefaultOptions().apply {
                     ip_cidr = tencentPrefixes
                     outbound = TAG_DIRECT
                 })
-                // resolve 无条件插入（不再只限 FakeDNS/智能分流）：
-                // 域名流量先经 dns-direct 解析出真实 IP，紧接着的腾讯
-                // ASN 规则和后面的 geoip 规则才能匹配；纯 IP 流量无
-                // 域名，resolve 自动跳过。策略跟随 IPv6 模式
-                // （genDomainStrategy：禁用 v6 时 ipv4_only、启用时
-                // prefer_ipv4 双栈、优先 v6 时 prefer_ipv6），不会把
-                // IPv6 目标漏掉（禁用 v6 时 v6 本就被顶层规则拒绝）。
-                // 解析出的 IP 只用于路由判定，代理出站仍收到域名。
+                // 1.1.0.21：resolve 改为有条件——只对国内/腾讯判定
+                // 需要的域名走 dns-direct（geosite:cn/geosite:tencent
+                // 与腾讯基础设施后缀），解析出真实 IP 后紧接着的腾讯
+                // ASN 规则和后面的 geoip 规则才能匹配。上一版无条件
+                // dns-direct 把国外域名也用国内解析器解析，YouTube
+                // 等拿到污染假 IP（s.youtube.com -> 185.45.5.35 /
+                // 2001::1）直接打不开；国外域名现在不 resolve，
+                // 保持域名交代理远程解析。纯 IP 流量无域名，
+                // resolve 自动跳过。策略跟随 IPv6 模式
+                // （genDomainStrategy），解析出的 IP 只用于路由判定。
                 topRouteRules.add(insertIdx, Rule_DefaultOptions().apply {
+                    rule_set = mutableListOf("geosite:tencent", "geosite:cn")
+                    action = "resolve"
+                    server = "dns-direct"
+                    strategy = genDomainStrategy(true)
+                })
+                topRouteRules.add(insertIdx + 1, Rule_DefaultOptions().apply {
+                    domain_suffix = tencentInfraSuffixes
                     action = "resolve"
                     server = "dns-direct"
                     strategy = genDomainStrategy(true)
@@ -1394,8 +1415,126 @@ patch("app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt", [
                 }"""),
 ])
 
-# Update check: point at NekoPro's own releases (formal -> latest formal,
-# preview -> prerelease list), not OwnBox upstream.
+# Certificate SHA-256 pinning for VLESS/VMess/Trojan: subscription links may
+# carry the peer cert fingerprint (Xray pcs=, or pinSHA256=). Previously the
+# client dropped it, so nodes whose SNI/cert do not validate normally needed
+# allowInsecure (disable cert check). Now: import stores the pin in the
+# existing certificates field, forces allowInsecure off, and config generation
+# emits tls.certificate_sha256 (normalized hex/base64 -> base64) with
+# insecure=false. Manually pasting a SHA-256 fingerprint into the node
+# "certificates" field works the same; PEM text still goes to certificate.
+patch("app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/V2RayFmt.kt", [
+    ("import io.nekohasekai.sagernet.fmt.http.HttpBean",
+     "import io.nekohasekai.sagernet.fmt.http.HttpBean\nimport io.nekohasekai.sagernet.fmt.hysteria.normalizeHysteriaPinSha256"),
+    ("""            url.queryParameter("cert")?.let {
+                certificates = it
+            }""",
+     """            url.queryParameter("cert")?.let {
+                certificates = it
+            }
+            // 证书 SHA 指纹（pcs/pinSHA256 等）：填入节点后不用开
+            // 禁用证书检查，导入时自动关 allowInsecure。
+            (url.queryParameter("pcs") ?: url.queryParameter("pinSHA256")
+                ?: url.queryParameter("pin_sha256")
+                ?: url.queryParameter("certificate_sha256")
+                ?: url.queryParameter("certSha256"))?.trim()
+                ?.takeIf {
+                    runCatching { DataStore.certSha256Pinning }.getOrDefault(true) &&
+                        normalizeHysteriaPinSha256(it).isNotEmpty()
+                }?.let {
+                    certificates = it
+                    allowInsecure = false
+                }"""),
+    ("""        insecure = bean.allowInsecure || runCatching { DataStore.globalAllowInsecure }.getOrDefault(false)
+        val trimmedSni = bean.sni?.trim()""",
+     """        // certificates 字段里是 SHA-256 指纹时走 certificate_sha256
+        // pinning 并强制 insecure=false（有 pin 就不用禁用证书检查）；
+        // 是 PEM 文本时仍走 certificate。
+        val pinnedCertSha256 = if (!runCatching { DataStore.certSha256Pinning }.getOrDefault(true) ||
+            bean.certificates.contains("BEGIN CERTIFICATE")
+        ) {
+            emptyList()
+        } else {
+            normalizeHysteriaPinSha256(bean.certificates)
+        }
+        insecure = if (pinnedCertSha256.isNotEmpty()) false
+            else bean.allowInsecure || runCatching { DataStore.globalAllowInsecure }.getOrDefault(false)
+        if (pinnedCertSha256.isNotEmpty()) certificate_sha256 = pinnedCertSha256
+        val trimmedSni = bean.sni?.trim()"""),
+    ("""        if (bean.certificates.isNotBlank()) certificate = bean.certificates""",
+     """        if (bean.certificates.isNotBlank() && pinnedCertSha256.isEmpty() &&
+            normalizeHysteriaPinSha256(bean.certificates).isEmpty()
+        ) {
+            certificate = bean.certificates
+        }"""),
+    ("""                    insecure = bean.allowInsecure || runCatching { DataStore.globalAllowInsecure }.getOrDefault(false)""",
+     """                    insecure = if (!certificate_sha256.isNullOrEmpty()) false
+                        else bean.allowInsecure || runCatching { DataStore.globalAllowInsecure }.getOrDefault(false)"""),
+])
+# sing-box JSON subscription: map tls.certificate_sha256 into the node too
+patch("app/src/main/java/io/nekohasekai/sagernet/fmt/SingBoxOutboundParser.kt", [
+    ("import io.nekohasekai.sagernet.fmt.http.HttpBean",
+     "import io.nekohasekai.sagernet.database.DataStore\nimport io.nekohasekai.sagernet.fmt.http.HttpBean"),
+    ("""    allowInsecure = tls.allowInsecure
+    certificates = tls.certificates
+    utlsFingerprint = tls.utlsFingerprint""",
+     """    allowInsecure = tls.allowInsecure
+    certificates = tls.certificates
+    if (certificates.isBlank() &&
+        runCatching { DataStore.certSha256Pinning }.getOrDefault(true) &&
+        normalizeHysteriaPinSha256(tls.certificateSha256).isNotEmpty()
+    ) {
+        certificates = tls.certificateSha256
+        allowInsecure = false
+    }
+    utlsFingerprint = tls.utlsFingerprint"""),
+])
+
+
+# Switch for cert SHA pinning: Settings > Advanced > Security,
+# "证书 SHA 指纹 Pinning" (default on). Off = do not generate/apply
+# pinning: subscription fingerprints are not filled into nodes and
+# tls.certificate_sha256 is not emitted.
+patch("app/src/main/java/io/nekohasekai/sagernet/Constants.kt", [
+    ('    const val GLOBAL_ALLOW_INSECURE = "globalAllowInsecure"',
+     '    const val GLOBAL_ALLOW_INSECURE = "globalAllowInsecure"\n    const val CERT_SHA256_PINNING = "certSha256Pinning"'),
+])
+patch("app/src/main/java/io/nekohasekai/sagernet/database/DataStore.kt", [
+    ("    var globalAllowInsecure by configurationStore.boolean(Key.GLOBAL_ALLOW_INSECURE) { false }",
+     "    var globalAllowInsecure by configurationStore.boolean(Key.GLOBAL_ALLOW_INSECURE) { false }\n\n    var certSha256Pinning by configurationStore.boolean(Key.CERT_SHA256_PINNING) { true }"),
+])
+patch("app/src/main/res/xml/settings_advanced.xml", [
+    ("""        <SwitchPreferenceCompat
+            app:icon="@drawable/solar_shield_warning_linear"
+            app:key="globalAllowInsecure"
+            app:title="@string/global_allow_insecure" />""",
+     """        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:icon="@drawable/solar_shield_warning_linear"
+            app:key="certSha256Pinning"
+            app:summary="@string/cert_sha256_pinning_summary"
+            app:title="@string/cert_sha256_pinning" />
+
+        <SwitchPreferenceCompat
+            app:icon="@drawable/solar_shield_warning_linear"
+            app:key="globalAllowInsecure"
+            app:title="@string/global_allow_insecure" />"""),
+])
+patch("app/src/main/res/values/strings.xml", [
+    ('    <string name="global_allow_insecure">Always allow insecure</string>',
+     '    <string name="global_allow_insecure">Always allow insecure</string>\n    <string name="cert_sha256_pinning">Certificate SHA-256 pinning</string>\n    <string name="cert_sha256_pinning_summary">Fill subscription certificate fingerprints into nodes and verify by pinning instead of disabling certificate checks. Turn off to not generate pinning.</string>'),
+])
+patch("app/src/main/res/values-zh-rCN/strings.xml", [
+    ('    <string name="global_allow_insecure">总是跳过 TLS 证书验证</string>',
+     '    <string name="global_allow_insecure">总是跳过 TLS 证书验证</string>\n    <string name="cert_sha256_pinning">证书 SHA 指纹 Pinning</string>\n    <string name="cert_sha256_pinning_summary">把订阅里的证书 SHA 指纹填入节点并按指纹验证，不用禁用证书检查。关闭则不生成指纹 pinning。</string>'),
+])
+patch("app/src/main/java/io/nekohasekai/sagernet/ui/settings/AdvancedSettingsFragment.kt", [
+    ("        findPreference<Preference>(Key.GLOBAL_ALLOW_INSECURE)?.onPreferenceChangeListener = reloadListener",
+     "        findPreference<Preference>(Key.CERT_SHA256_PINNING)?.onPreferenceChangeListener = reloadListener\n        findPreference<Preference>(Key.GLOBAL_ALLOW_INSECURE)?.onPreferenceChangeListener = reloadListener"),
+])
+
+# Update check points at NekoPro's own releases, not OwnBox upstream
+# (carried from 1.1.0.20).
 for _f in ["app/src/main/java/io/nekohasekai/sagernet/ui/AboutFragment.kt"] + \
         [str(x) for x in pathlib.Path("app/src/main/java/io/nekohasekai/sagernet/ui/about").glob("*.kt")]:
     _p = pathlib.Path(_f)
@@ -1415,6 +1554,7 @@ if _utils.exists():
     if _ns != _s:
         _utils.write_text(_ns)
         print("isPreview -> version-name based")
+
 
 PY
 

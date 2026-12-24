@@ -146,6 +146,15 @@ for f in pathlib.Path("app/src/main/res").glob("values*/strings.xml"):
     if "OwnBox" in t:
         f.write_text(t.replace("OwnBox", "NekoPro"))
         print(f"OwnBox -> NekoPro in {f}")
+# 1.1.0.26 Christmas: global snowfall overlay on the main screen
+patch("app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt", [
+    ("        setContentView(binding.root)",
+     "        setContentView(binding.root)\n"
+     "        // 🎄 Christmas snowfall overlay (non-touchable, on top)\n"
+     "        binding.root.addView(SnowfallView(this), ViewGroup.LayoutParams(\n"
+     "            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))"),
+])
+
 # --- lx extra protocols: TrustTunnel/MASQUE/OpenVPN/OpenConnect/IKEv2 ---
 # Kernel registration whitelist (libcore/box_include.go)
 patch("libcore/box_include.go", [

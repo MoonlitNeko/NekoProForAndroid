@@ -28,9 +28,11 @@ import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.fmt.shadowsocks.ShadowsocksBean
 import io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import io.nekohasekai.sagernet.ktx.runOnIoDispatcher
 import io.nekohasekai.sagernet.utils.Theme
 import moe.matsuri.nb4a.TempDatabase
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 
 object DataStore : OnPreferenceDataStoreChangeListener {
 
@@ -48,7 +50,39 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var currentProfile by configurationStore.long(Key.PROFILE_CURRENT)
 
     var selectedProxy by configurationStore.long(Key.PROFILE_ID)
-    var selectedGroup by configurationStore.long(Key.PROFILE_GROUP) { currentGroupId() } // "ungrouped" group id = 1
+
+    private class GroupSelection(val id: Long)
+    private val pendingHomeGroup = AtomicReference<GroupSelection?>(null)
+    private val groupWriteLock = Any()
+    private var persistedGroup by configurationStore.long(Key.PROFILE_GROUP) { currentGroupId() }
+
+    var selectedGroup: Long
+        get() = pendingHomeGroup.get()?.id ?: persistedGroup
+        set(value) {
+            synchronized(groupWriteLock) {
+                pendingHomeGroup.set(null)
+                persistedGroup = value
+            }
+        }
+
+    // Imports must see the settled tab immediately. Only the newest queued selection may write.
+    internal fun saveHomeGroup(id: Long) {
+        if (id <= 0L) return
+        val selection = GroupSelection(id)
+        pendingHomeGroup.set(selection)
+        runOnIoDispatcher {
+            synchronized(groupWriteLock) {
+                if (pendingHomeGroup.get() !== selection) return@synchronized
+                try {
+                    if (configurationStore.getLong(Key.PROFILE_GROUP) != id) persistedGroup = id
+                } catch (e: Exception) {
+                    Logs.e(e)
+                } finally {
+                    pendingHomeGroup.compareAndSet(selection, null)
+                }
+            }
+        }
+    }
 
     // only in bg process
     var vpnService: VpnService? = null
@@ -61,10 +95,10 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
     // main
 
-    var runningTest = false
+    @Volatile var runningTest = false
 
     fun currentGroupId(): Long {
-        val currentSelected = configurationStore.getLong(Key.PROFILE_GROUP, -1)
+        val currentSelected = pendingHomeGroup.get()?.id ?: configurationStore.getLong(Key.PROFILE_GROUP, -1)
         if (currentSelected > 0L) {
             val exists = SagerDatabase.groupDao.getById(currentSelected)
             if (exists != null) return currentSelected
@@ -80,7 +114,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
     fun currentGroup(): ProxyGroup {
         var group: ProxyGroup? = null
-        val currentSelected = configurationStore.getLong(Key.PROFILE_GROUP, -1)
+        val currentSelected = pendingHomeGroup.get()?.id ?: configurationStore.getLong(Key.PROFILE_GROUP, -1)
         if (currentSelected > 0L) {
             group = SagerDatabase.groupDao.getById(currentSelected)
         }
@@ -171,6 +205,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
     var allowAccess by configurationStore.boolean(Key.ALLOW_ACCESS)
     var speedInterval by configurationStore.stringToInt(Key.SPEED_INTERVAL) { 1000 }
+    val collapseTilePanel by configurationStore.boolean(Key.COLLAPSE_TILE_PANEL)
     var showGroupInNotification by configurationStore.boolean(Key.SHOW_GROUP_IN_NOTIFICATION)
     var liveUpdateEnabled by configurationStore.boolean(Key.LIVE_UPDATE_ENABLED)
     var liveUpdateShowCapsule by configurationStore.boolean(Key.LIVE_UPDATE_SHOW_CAPSULE) { true }
@@ -240,8 +275,30 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
     var subscriptionSendHwidHeaders by configurationStore.boolean(Key.SUBSCRIPTION_SEND_HWID_HEADERS) { false }
     var subscriptionUpdateConnectionMode by configurationStore.stringToInt(Key.SUBSCRIPTION_UPDATE_CONNECTION_MODE) { 0 }
+    var updateSubscriptionsOnLaunch by configurationStore.boolean(Key.UPDATE_SUBSCRIPTIONS_ON_LAUNCH) { false }
 
     var hideUnavailableProfiles by configurationStore.boolean(Key.HIDE_UNAVAILABLE_PROFILES) { false }
+    private var hiddenAfterTest by configurationStore.stringSet("hiddenAfterTest") { emptySet() }
+
+    fun manuallyHiddenIds(): Set<Long> = hiddenAfterTest.mapNotNullTo(hashSetOf()) { it.toLongOrNull() }
+
+    @Synchronized
+    fun hideFailedTests(ids: Set<Long>): Set<Long> {
+        val before = manuallyHiddenIds()
+        val added = ids.intersect(SagerDatabase.proxyDao.failedTestIds().toSet()) - before
+        if (added.isNotEmpty()) hiddenAfterTest = (before + added).mapTo(hashSetOf()) { it.toString() }
+        return added
+    }
+
+    @Synchronized
+    fun restoreTestResults(undo: Set<Long> = emptySet()) {
+        val before = manuallyHiddenIds()
+        if (before.isEmpty()) return
+        val remaining = if (undo.isEmpty()) {
+            before.intersect(SagerDatabase.proxyDao.failedTestIds().toSet())
+        } else before - undo
+        if (remaining != before) hiddenAfterTest = remaining.mapTo(hashSetOf()) { it.toString() }
+    }
 
     private var migratedUaToClashMeta2115 by configurationStore.boolean("migratedUaToClashMeta2115") { false }
 
@@ -281,6 +338,19 @@ object DataStore : OnPreferenceDataStoreChangeListener {
             }
         } catch (e: Throwable) {
             Logs.w(e)
+        }
+    }
+
+    // A tile can be the first entry point after installing an update. Decide once, in
+    // either process, before the main process records the new version.
+    fun initTilePanelPreference() {
+        val key = Key.COLLAPSE_TILE_PANEL
+        if (configurationStore.getBoolean(key) != null) return
+        PublicDatabase.instance.runInTransaction {
+            if (configurationStore.getBoolean(key) == null) {
+                val upgrading = configurationStore.getInt("last_app_version_code", 0) > 0
+                configurationStore.putBoolean(key, upgrading)
+            }
         }
     }
 
@@ -426,7 +496,8 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var compactGroupCards by configurationStore.boolean(Key.COMPACT_GROUP_CARDS) { true }
 
     var tunImplementation by configurationStore.stringToInt(Key.TUN_IMPLEMENTATION) { TunImplementation.SING_TUN }
-    var profileTrafficStatistics by configurationStore.boolean(Key.PROFILE_TRAFFIC_STATISTICS) { true }
+    // Keep the history opt-out across upgrades. Node totals and active counts follow speedInterval.
+    var trafficHistoryEnabled by configurationStore.boolean(Key.TRAFFIC_HISTORY) { true }
 
     var yacdURL by configurationStore.string("yacdURL") { "http://127.0.0.1:9090/ui" }
     var customDashboardListJson by configurationStore.string("customDashboardListJson") { "" }
@@ -535,6 +606,8 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var balancerSelectionMode by profileCacheStore.string("balancerSelectionMode") { "latency" }
     var balancerTiers by profileCacheStore.string("balancerTiers") { "" }
     var balancerBalanceEnabled by profileCacheStore.boolean("balancerBalanceEnabled") { false }
+    var balancerIncludedCountries by profileCacheStore.string("balancerIncludedCountries") { "" }
+    var balancerExcludedCountries by profileCacheStore.string("balancerExcludedCountries") { "" }
     var balancerBalanceMode by profileCacheStore.string("balancerBalanceMode") { "timed_rotation" }
     var balancerBalanceIntervalSec by profileCacheStore.stringToInt("balancerBalanceIntervalSec") { 30 }
     var balancerCountryFilter by profileCacheStore.string("balancerCountryFilter") { "" }
@@ -544,6 +617,8 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var balancerToleranceUnit by profileCacheStore.string("balancerToleranceUnit") { "ms" }
     var balancerInterruptOnSwitch by profileCacheStore.boolean("balancerInterruptOnSwitch") { false }
     var balancerLearnFromConnections by profileCacheStore.boolean("balancerLearnFromConnections") { true }
+    var balancerSiteMemory by profileCacheStore.boolean("balancerSiteMemory") { true }
+    var balancerSiteMemoryMinutes by profileCacheStore.stringToInt("balancerSiteMemoryMinutes") { 60 }
     var balancerFallbackAutoRevert by profileCacheStore.boolean("balancerFallbackAutoRevert") { true }
     var balancerFallbackMaxFails by profileCacheStore.stringToInt("balancerFallbackMaxFails") { 2 }
     var balancerTestUrl by profileCacheStore.string("balancerTestUrl") { "" }
@@ -650,6 +725,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var subscriptionAutoUpdate by profileCacheStore.boolean(Key.SUBSCRIPTION_AUTO_UPDATE)
     var subscriptionAutoUpdateDelay by profileCacheStore.stringToInt(Key.SUBSCRIPTION_AUTO_UPDATE_DELAY) { 1440 }
     var subscriptionFilterMode by profileCacheStore.stringToInt(Key.SUBSCRIPTION_FILTER_MODE) { 0 }
+    var subscriptionFilterCountries by profileCacheStore.string("subscriptionFilterCountries") { "" }
     var subscriptionFilterRegex by profileCacheStore.string(Key.SUBSCRIPTION_FILTER_REGEX)
     var subscriptionServerDns by profileCacheStore.string(Key.SUBSCRIPTION_SERVER_DNS)
 

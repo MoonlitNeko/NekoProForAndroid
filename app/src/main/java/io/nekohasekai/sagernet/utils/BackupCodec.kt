@@ -20,11 +20,18 @@ object BackupCodec {
     )
 
     fun filterExportableSettings(pairs: List<KeyValuePair>): List<KeyValuePair> {
-        return pairs.filterNot { it.key in SENSITIVE_SETTING_KEYS }
+        return pairs.filterNot {
+            it.key in SENSITIVE_SETTING_KEYS || it.key == Key.PROFILE_TRAFFIC_STATISTICS ||
+                it.key == Key.ACTIVE_CONNECTION_STATS
+        }
     }
 
     internal fun settingsForRestore(current: List<KeyValuePair>, incoming: List<KeyValuePair>): List<KeyValuePair> {
-        return filterExportableSettings(incoming) + current.filter { it.key in SENSITIVE_SETTING_KEYS }
+        // A backup without a history preference (or with the old default) must
+        // not re-enable per-application recording on a device that opted out.
+        val optedOut = current.firstOrNull { it.key == Key.TRAFFIC_HISTORY && it.boolean == false }
+        val restored = filterExportableSettings(incoming).filterNot { optedOut != null && it.key == Key.TRAFFIC_HISTORY }
+        return restored + current.filter { it.key in SENSITIVE_SETTING_KEYS || it === optedOut }
     }
 
     fun resolveProfilesKey(obj: JSONObject): String? = when {
@@ -163,10 +170,13 @@ object BackupCodec {
         Key.ENABLE_CONNECTIONS_MONITOR to DataStore.enableConnectionsMonitor,
         Key.SUBSCRIPTION_SEND_HWID_HEADERS to DataStore.subscriptionSendHwidHeaders,
         Key.SUBSCRIPTION_UPDATE_CONNECTION_MODE to DataStore.subscriptionUpdateConnectionMode.toString(),
+        Key.UPDATE_SUBSCRIPTIONS_ON_LAUNCH to DataStore.updateSubscriptionsOnLaunch,
         Key.MIXED_PORT to DataStore.mixedPort.toString(),
         Key.ALLOW_ACCESS to DataStore.allowAccess,
         Key.SPEED_INTERVAL to DataStore.speedInterval.toString(),
+        Key.TRAFFIC_HISTORY to DataStore.trafficHistoryEnabled,
         Key.SHOW_DIRECT_SPEED to DataStore.showDirectSpeed,
+        Key.COLLAPSE_TILE_PANEL to DataStore.collapseTilePanel,
         Key.SHOW_LANDING_IP to DataStore.showLandingIp,
     )
 }

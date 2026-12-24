@@ -45,7 +45,6 @@ class ConfigBuilderRouteIssuesTest {
 
         val blockQuicIf = text.indexOf("if (DataStore.blockQuic)", topRouteStart)
         val sniffIf = text.indexOf("if (needSniff)", topRouteStart)
-        val rejectBucketAdd = text.indexOf("topRouteRules.addAll(earlyRejectUserRules)", topRouteStart)
         val playSuffixAdd = text.indexOf("domain_suffix = GOOGLE_PLAY_DOMAIN_SUFFIXES", topRouteStart)
         val firstUserDirectLookup = text.indexOf("val firstUserDirectIdx =", topRouteStart)
         val smartDomesticGuard = text.indexOf("if (isSmartRouting)", topRouteStart)
@@ -53,16 +52,21 @@ class ConfigBuilderRouteIssuesTest {
 
         assertTrue("Expected DataStore.blockQuic toggle guard", blockQuicIf >= 0)
         assertTrue("Expected needSniff guard in topRouteRules", sniffIf >= 0)
-        assertTrue("Expected earlyRejectUserRules injection in topRouteRules", rejectBucketAdd >= 0)
-        assertTrue("Expected suffix-based Google Play protection rule", playSuffixAdd >= 0)
-        assertTrue("Expected firstUserDirectIdx lookup so user proxy rules precede Play fallback", firstUserDirectLookup >= 0)
+        assertFalse("Custom rejects must not jump ahead of earlier routes", text.contains("earlyRejectUserRules"))
+        assertTrue("Smart routing alone may insert automatic Google Play rules",
+            smartDomesticGuard > topRouteStart && playSuffixAdd > smartDomesticGuard &&
+                text.substring(smartDomesticGuard, playSuffixAdd).contains("val googlePlayRouteRules = buildList"))
+        assertTrue("Smart Play protection must stay before domestic bypass", firstUserDirectLookup > playSuffixAdd)
+        val dnsGuard = text.indexOf("if (isSmartRouting || DataStore.globalMode)")
+        assertTrue("Custom mode must not force Google DNS",
+            dnsGuard >= 0 && text.indexOf("domain_suffix = GOOGLE_PLAY_DOMAIN_SUFFIXES") in dnsGuard until topRouteStart)
         assertTrue("Expected domesticCoreDomainSuffixes scoped to isSmartRouting", smartDomesticGuard >= 0 && domesticAdd > smartDomesticGuard)
 
         assertTrue("needSniff must precede Google Play rules", sniffIf < playSuffixAdd)
         assertTrue("Google Play protection must precede smart domestic fallback", playSuffixAdd < domesticAdd)
         assertTrue(
-            "Smart routing must keep its own ordering without routing reject rules into earlyRejectUserRules",
-            text.contains("if (!isSmartRouting && routingAction == \"reject\")"),
+            "Normal and inverted rules must use the same ordered route list",
+            text.contains("route.rules.add(invertedGroup)") && text.contains("route.rules.add(subRule)"),
         )
         assertTrue(
             "ConfigBuilder must sync rule_set download_detour tags against built outbounds",
@@ -79,6 +83,35 @@ class ConfigBuilderRouteIssuesTest {
     }
 
     @Test
+    fun mixedProbesRequireBothInboundAndProbeSource() {
+        val scope = requireNotNull(LandingProbeScope.create(mixed = true, vpnPackage = "qa.vpn"))
+        val route = scope.routeRule("main")
+        val dns = scope.dnsRule()
+        assertEquals(listOf(TAG_MIXED), route.inbound)
+        assertEquals(listOf("127.0.0.2/32"), route.source_ip_cidr)
+        assertEquals("main", route.outbound)
+        assertEquals("dns-remote", dns.server)
+        assertEquals(route.inbound, dns.inbound)
+        assertEquals(route.source_ip_cidr, dns.source_ip_cidr)
+        assertEquals(LANDING_IP_PROBE_DOMAINS, dns.domain)
+        assertEquals(dns.domain + "cloudflare.com", route.domain)
+    }
+
+    @Test
+    fun tunProbesRequireOurPackageAndCannotBecomeGlobal() {
+        val scope = requireNotNull(LandingProbeScope.create(mixed = false, vpnPackage = "qa.vpn"))
+        val route = scope.routeRule("group")
+        val dns = scope.dnsRule()
+        assertEquals(listOf("tun-in"), route.inbound)
+        assertEquals(listOf("qa.vpn"), route.package_name)
+        assertEquals(route.inbound, dns.inbound)
+        assertEquals(route.package_name, dns.package_name)
+        assertEquals("group", route.outbound)
+        assertTrue(LandingProbeScope.create(false, null) == null)
+        assertTrue(LandingProbeScope.create(false, " ") == null)
+    }
+
+    @Test
     fun downloadManagerRemovedFromRoutingRulesWhilePreservedInTunWhitelist() {
         val configBuilder = resolveSourceFile("src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt").readText()
         val profileManager = resolveSourceFile("src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt").readText()
@@ -88,15 +121,9 @@ class ConfigBuilderRouteIssuesTest {
             "ConfigBuilder must not force com.android.providers.downloads into user rule packages",
             configBuilder.contains("com.android.providers.downloads"),
         )
-        val beforeStripSection = profileManager.substringBefore("Strip legacy injected system download manager packages")
         assertFalse(
-            "ProfileManager default rule definitions/upgrades must not inject com.android.providers.downloads",
-            beforeStripSection.contains("com.android.providers.downloads"),
-        )
-        assertTrue(
-            "ProfileManager must actively strip legacy com.android.providers.downloads from existing Play Store rules",
-            profileManager.contains("rule.packages = rule.packages - setOf(") &&
-                profileManager.contains("\"com.android.providers.downloads\""),
+            "Reading rules must not add or strip the user's DownloadManager package",
+            profileManager.contains("com.android.providers.downloads"),
         )
         assertTrue(
             "VpnService TUN whitelist must keep DownloadManager allowed so Play Store downloads keep working",

@@ -107,6 +107,39 @@ object ProfileManager {
         }
     }
 
+    fun protectedCleanupIds(): Set<Long> = if (DataStore.serviceState.canStop) {
+        setOf(DataStore.currentProfile, DataStore.activeLeafProfileId)
+    } else emptySet()
+
+    // Only the IDs and original groups from the confirmation may be deleted. The
+    // conditional DELETE also protects profiles that recovered while the dialog was open.
+    suspend fun deleteFailedProfiles(confirmed: Map<Long, Long>, allGroups: Boolean): Pair<Int, Boolean> {
+        val removed = hashSetOf<Long>()
+        val affectedGroups = hashSetOf<Long>()
+        var skippedActive = false
+        SagerDatabase.instance.runInTransaction {
+            val protectedIds = protectedCleanupIds()
+            val disabled = if (allGroups) confirmed.values.toSet().filterTo(hashSetOf()) {
+                DataStore.isGroupDisabled(it)
+            } else emptySet()
+            val dao = SagerDatabase.proxyDao
+            for ((id, groupId) in confirmed) {
+                if (id in protectedIds) {
+                    skippedActive = true
+                } else if (groupId !in disabled && dao.deleteIfStillFailed(id, groupId) > 0) {
+                    removed.add(id)
+                    affectedGroups.add(groupId)
+                }
+            }
+        }
+        if (removed.isNotEmpty()) {
+            if (DataStore.selectedProxy in removed) DataStore.selectedProxy = 0L
+            DataStore.restoreTestResults(removed)
+            affectedGroups.forEach { GroupManager.postReload(it) }
+        }
+        return removed.size to skippedActive
+    }
+
     suspend fun deleteProfile2(groupId: Long, profileId: Long) {
         if (SagerDatabase.proxyDao.deleteById(profileId) == 0) return
         if (DataStore.selectedProxy == profileId) {
@@ -122,6 +155,14 @@ object ProfileManager {
         iterator { onRemoved(groupId, profileId) }
         if (SagerDatabase.proxyDao.countByGroup(groupId) > 1) {
             GroupManager.rearrange(groupId)
+        }
+    }
+
+    // Each list load gets a fresh group snapshot. Preserve the DAO's profile order.
+    fun getEnabledProfiles(): List<ProxyEntity> {
+        val disabled = HashMap<Long, Boolean>()
+        return SagerDatabase.proxyDao.getAll().filter { profile ->
+            !disabled.getOrPut(profile.groupId) { DataStore.isGroupDisabled(profile.groupId) }
         }
     }
 
@@ -246,48 +287,15 @@ object ProfileManager {
                     enabled = true
                 )
             )
-            val fuckedCountry = mutableListOf("cn:中国")
+            val countries = mutableListOf("cn:中国")
             if (Locale.getDefault().country != Locale.CHINA.country) {
                 // 非中文用户
-                fuckedCountry += "ir:Iran"
-                fuckedCountry += "ru:Russia"
+                countries += "ir:Iran"
+                countries += "ru:Russia"
             }
-            for (c in fuckedCountry) {
+            for (c in countries) {
                 val country = c.substringBefore(":")
                 val displayCountry = c.substringAfter(":")
-                //
-                if (country == "cn") createRule(
-                    RuleEntity(
-                        name = app.getString(R.string.route_play_store, displayCountry),
-                        domains = listOf(
-                            "geosite:google-play",
-                            "geosite:google@cn",
-                            "domain:googleapis.cn",
-                            "domain:gvt1.com",
-                            "domain:gvt2.com",
-                            "domain:gvt3.com",
-                            "domain:gvt5.com",
-                            "domain:gvt6.com",
-                            "domain:gvt7.com",
-                            "domain:gvt9.com",
-                            "domain:gvt1-cn.com",
-                            "domain:gvt2-cn.com",
-                            "domain:googleusercontent.com",
-                            "domain:play.googleapis.com",
-                            "domain:android.clients.google.com",
-                            "domain:playstoregatewayadapter-pa.googleapis.com",
-                            "domain:firebaselogging-pa.googleapis.com",
-                            "domain:ggpht.com",
-                            "domain:xn--ngstr-lra8j.com",
-                            "domain:xn--ngstr-cn-8za9o.com"
-                        ).joinToString("\n"),
-                        packages = setOf(
-                            "com.android.vending",
-                            "com.google.android.gms",
-                            "com.google.android.gsf",
-                        )
-                    ), true
-                )
                 createRule(
                     RuleEntity(
                         name = app.getString(R.string.route_bypass_domain, displayCountry),
@@ -304,189 +312,6 @@ object ProfileManager {
                 )
             }
             rules = SagerDatabase.rulesDao.allRules()
-        } else if (rules.isNotEmpty()) {
-            // Auto-enrich existing Play Store rules for existing users without resetting DB
-            var needReload = false
-            rules.forEach { rule ->
-                val isPlayStoreRule = rule.domains.contains("googleapis.cn") || rule.packages.contains("com.android.vending")
-                if (isPlayStoreRule) {
-                    var changed = false
-                    if (!rule.domains.contains("playstoregatewayadapter-pa.googleapis.com") || !rule.packages.contains("com.google.android.gsf")) {
-                        val currentDomains = rule.domains.split("\n").map { it.trim() }.filter { it.isNotBlank() }
-                        val newDomains = listOf(
-                            "geosite:google-play",
-                            "geosite:google@cn",
-                            "domain:googleapis.cn",
-                            "domain:gvt1.com",
-                            "domain:gvt2.com",
-                            "domain:gvt3.com",
-                            "domain:gvt5.com",
-                            "domain:gvt6.com",
-                            "domain:gvt7.com",
-                            "domain:gvt9.com",
-                            "domain:gvt1-cn.com",
-                            "domain:gvt2-cn.com",
-                            "domain:googleusercontent.com",
-                            "domain:play.googleapis.com",
-                            "domain:android.clients.google.com",
-                            "domain:playstoregatewayadapter-pa.googleapis.com",
-                            "domain:firebaselogging-pa.googleapis.com",
-                            "domain:ggpht.com",
-                            "domain:xn--ngstr-lra8j.com",
-                            "domain:xn--ngstr-cn-8za9o.com"
-                        )
-                        rule.domains = (currentDomains + newDomains).distinct().joinToString("\n")
-                        rule.packages = rule.packages + setOf(
-                            "com.android.vending",
-                            "com.google.android.gms",
-                            "com.google.android.gsf",
-                        )
-                        changed = true
-                    }
-                    // Strip legacy injected system download manager packages so domestic DownloadManager downloads are not hijacked
-                    if (rule.domains.contains("googleapis.cn") &&
-                        (rule.packages.contains("com.android.providers.downloads") || rule.packages.contains("com.android.providers.downloads.ui"))
-                    ) {
-                        rule.packages = rule.packages - setOf(
-                            "com.android.providers.downloads",
-                            "com.android.providers.downloads.ui",
-                        )
-                        changed = true
-                    }
-                    if (changed) {
-                        SagerDatabase.rulesDao.updateRule(rule)
-                        needReload = true
-                    }
-                }
-            }
-            if (needReload) {
-                rules = SagerDatabase.rulesDao.allRules()
-            }
-            val stunRule = rules.firstOrNull {
-                it.outbound == -2L && it.network.contains("udp") &&
-                    it.port.split(",", "\n").map { p -> p.trim() }.contains("3478")
-            }
-            if (stunRule != null) {
-                val ports = stunRule.port.split(",", "\n")
-                    .map { p -> p.trim() }.filter { p -> p.isNotEmpty() }.toMutableSet()
-                val before = ports.toSet()
-                ports.addAll(listOf("3478", "5349", "19302"))
-                if (ports != before || stunRule.name.contains("3478（")) {
-                    stunRule.port = ports.joinToString("\n")
-                    stunRule.name = "屏蔽 STUN 端口 3478/5349/19302（WebRTC 防泄露）"
-                    SagerDatabase.rulesDao.updateRule(stunRule)
-                    rules = SagerDatabase.rulesDao.allRules()
-                }
-            } else if (!DataStore.stunRuleDefaultAdded) {
-                val firstOrder = rules.minOfOrNull { it.userOrder } ?: 1L
-                SagerDatabase.rulesDao.createRule(
-                    RuleEntity(
-                        name = "屏蔽 STUN 端口 3478/5349/19302（WebRTC 防泄露）",
-                        network = "udp",
-                        port = "3478\n5349\n19302",
-                        outbound = -2,
-                        enabled = true,
-                        userOrder = firstOrder - 1
-                    )
-                )
-                rules = SagerDatabase.rulesDao.allRules()
-            }
-            DataStore.stunRuleDefaultAdded = true
-            if (!DataStore.adsRuleDefaultEnabled) {
-                val adsRule = rules.firstOrNull {
-                    it.outbound == -2L && it.ruleset.contains("category-ads-all")
-                }
-                if (adsRule != null) {
-                    if (!adsRule.enabled) {
-                        adsRule.enabled = true
-                        SagerDatabase.rulesDao.updateRule(adsRule)
-                    }
-                } else {
-                    val firstOrder = rules.minOfOrNull { it.userOrder } ?: 1L
-                    SagerDatabase.rulesDao.createRule(
-                        RuleEntity(
-                            name = app.getString(R.string.route_opt_block_ads),
-                            domains = "domain:adservice.google.com\ndomain:admob.com\ndomain:doubleclick.net\ndomain:pangolin-sdk-toutiao.com",
-                            ruleset = "geosite-category-ads-all",
-                            outbound = -2,
-                            enabled = true,
-                            userOrder = firstOrder - 1
-                        )
-                    )
-                }
-                DataStore.adsRuleDefaultEnabled = true
-                rules = SagerDatabase.rulesDao.allRules()
-            }
-            if (!DataStore.trackerRuleDefaultAdded) {
-                val trackerDomains = "domain:appcenter.ms\ndomain:firebase.io\ndomain:crashlytics.com\ndomain:google-analytics.com\ndomain:googletagmanager.com\ndomain:app-measurement.com\ndomain:doubleclick.net\ndomain:appsflyer.com\ndomain:adjust.com\ndomain:branch.io\ndomain:sentry.io\ndomain:bugsnag.com\ndomain:mixpanel.com\ndomain:amplitude.com\ndomain:segment.io\ndomain:hotjar.com\ndomain:clarity.ms\nfull:connect.facebook.net"
-                val existing = rules.firstOrNull {
-                    it.outbound == -2L && it.domains.contains("appcenter.ms")
-                }
-                if (existing != null) {
-                    val merged = (existing.domains.split("\n") + trackerDomains.split("\n"))
-                        .map { it.trim() }.filter { it.isNotBlank() }.distinct()
-                    existing.domains = merged.joinToString("\n")
-                    existing.enabled = true
-                    SagerDatabase.rulesDao.updateRule(existing)
-                } else {
-                    val firstOrder = rules.minOfOrNull { it.userOrder } ?: 1L
-                    SagerDatabase.rulesDao.createRule(
-                        RuleEntity(
-                            name = "屏蔽跟踪器",
-                            domains = trackerDomains,
-                            outbound = -2,
-                            enabled = true,
-                            userOrder = firstOrder - 1
-                        )
-                    )
-                }
-                DataStore.trackerRuleDefaultAdded = true
-                rules = SagerDatabase.rulesDao.allRules()
-            }
-            if (!DataStore.tencentDirectRuleV5) {
-                val tencentDomains = "domain:qq.com\ndomain:tencent.com\ndomain:wechat.com\ndomain:weixin.com\ndomain:qcloud.com\ndomain:myqcloud.com\ndomain:tencent-cloud.com\ndomain:tencent-cloud.net\ndomain:gtimg.com\ndomain:qpic.cn\ndomain:qlogo.cn\ndomain:idqqimg.com\ndomain:tenpay.com\ndomain:qqmail.com\ndomain:weiyun.com\ndomain:myapp.com\ndomain:smtcdns.net\ndomain:tencentcloud.com\ndomain:qq.cn\ndomain:tencentvideo.com\ndomain:qcloudcdn.com\ndomain:tencentsuite.com\ndomain:wechatpay.com\ndomain:tenpay.cn\ndomain:qqmusic.com\ndomain:tencentmusic.com\ndomain:kugou.com\ndomain:kuwo.cn\ndomain:douyu.com\ndomain:huya.com\ndomain:sogou.com\ndomain:qzone.com\ndomain:pengyou.com\ndomain:foxmail.com\ndomain:imqq.com\ndomain:servicewechat.com\ndomain:wxgateway.com\ndomain:wxcloudrun.com\ndomain:wxlivecdn.com\ndomain:qlivecdn.com\ndomain:gtimg.cn\ndomain:acimg.cn\ndomain:apcdns.net\ndomain:url.cn\ndomain:mmbizurl.cn\ndomain:weishi.com\ndomain:tencent.cn\ndomain:tencent.net\ndomain:wechatpay.cn\ndomain:qq.com.cn\ndomain:tencent.com.cn\ndomain:cdntip.com\ndomain:cdntips.com\ndomain:cdntips.net\ndomain:tencdns.net\ndomain:tencentcdn.com\ndomain:qcloudimg.com\ndomain:qcloudcos.com\ndomain:qcloudcos.cn\ndomain:tencentcos.com\ndomain:tencentcos.cn\ndomain:apdcdn.com\ndomain:apdcdn.net\ndomain:smtcdns.com\ndomain:tcdnlive.com\ndomain:tcdnvod.com\ndomain:tlivecdn.com\ndomain:txlivecdn.com\ndomain:dcloudlive.com\ndomain:dcloudvod.com\ndomain:cloudbase.cn\ndomain:cloudbase.net\ndomain:tcloudbase.com\ndomain:my-qcloud.com\ndomain:qcloudapps.com\ndomain:tencentcloudapi.com\ndomain:tencentyun.com\ndomain:dnspod.cn\ndomain:dnspod.com\ndomain:wegame.com\ndomain:wegame.com.cn\ndomain:gtgres.com\ndomain:gcloudsdk.com\ndomain:gcloudcs.com\ndomain:timibase.com\ndomain:qqgameapp.com\ndomain:yximg.cn\ndomain:codm.com\ndomain:midasbuy.com\ndomain:gameloop.com\ndomain:yuewen.com\ndomain:qidian.com\ndomain:onexmail.com\ndomain:tapd.cn\ndomain:tencentcs.com\ndomain:apigwtencent.com\ndomain:edgeone.app\ndomain:dnsv1.com\ngeosite:tencent"
-                val existing = rules.firstOrNull {
-                    it.outbound == -1L && (it.name == "腾讯直连" || it.domains.contains("domain:qq.com"))
-                }
-                if (existing != null) {
-                    val merged = (existing.domains.split("\n") + tencentDomains.split("\n"))
-                        .map { it.trim() }.filter { it.isNotBlank() }.distinct()
-                    existing.domains = merged.joinToString("\n")
-                    existing.enabled = true
-                    SagerDatabase.rulesDao.updateRule(existing)
-                } else {
-                    val tencentRule = RuleEntity(
-                        name = "腾讯直连",
-                        domains = tencentDomains,
-                        outbound = -1,
-                        enabled = true,
-                        userOrder = (rules.maxOfOrNull { it.userOrder } ?: 0L) + 1
-                    )
-                    tencentRule.id = SagerDatabase.rulesDao.createRule(tencentRule)
-                    val ordered = SagerDatabase.rulesDao.allRules().toMutableList()
-                    ordered.removeAll { it.id == tencentRule.id }
-                    val knownBlockIndex = ordered.indexOfLast {
-                        it.outbound == -2L && (it.port.contains("3478") ||
-                            it.ruleset.contains("category-ads-all") ||
-                            it.domains.contains("appcenter.ms"))
-                    }
-                    val insertAt = if (knownBlockIndex >= 0) knownBlockIndex + 1 else 0
-                    ordered.add(insertAt, tencentRule)
-                    ordered.forEachIndexed { index, rule ->
-                        val newOrder = (index + 1).toLong()
-                        if (rule.userOrder != newOrder) {
-                            rule.userOrder = newOrder
-                            SagerDatabase.rulesDao.updateRule(rule)
-                        }
-                    }
-                }
-                DataStore.tencentDirectRuleDefaultAdded = true
-                DataStore.tencentDirectRuleV2 = true
-                DataStore.tencentDirectRuleV3 = true
-                DataStore.tencentDirectRuleV4 = true
-                DataStore.tencentDirectRuleV5 = true
-                rules = SagerDatabase.rulesDao.allRules()
-            }
         }
         return rules
     }

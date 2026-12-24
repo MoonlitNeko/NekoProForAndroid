@@ -33,19 +33,21 @@ type probeOutcome struct {
 }
 
 type probeBatchOptions struct {
+	verifyOnly              bool
+	startup                 bool
 	confirmActiveBlip       bool
 	deferOptimizationIfBusy bool
 }
 
 type prober struct {
-	ctx        context.Context
-	cfg        normalizedConfig
-	scorer     *scorer
-	passive    *passiveTracker
-	history    *singUrltest.HistoryStorage
-	pauseMgr   pause.Manager
-	logger     log.Logger
-	link        string
+	ctx              context.Context
+	cfg              normalizedConfig
+	scorer           *scorer
+	passive          *passiveTracker
+	history          *singUrltest.HistoryStorage
+	pauseMgr         pause.Manager
+	logger           log.Logger
+	link             string
 	getOutFn         func(tag string) adapter.Outbound
 	onSwitchFn       func()
 	onPersistFn      func()
@@ -75,12 +77,14 @@ type prober struct {
 	hadRealInterfaceUpdate bool
 	pendingInterfaceTimer  *time.Timer
 	pendingInterfaceCtx    context.Context
-	checkDoneMu           sync.Mutex
-	checkDoneCh     chan struct{}
+	checkDoneMu            sync.Mutex
+	checkDoneCh            chan struct{}
+	checkingAll            bool
 
-	checkTicker    *time.Ticker
-	rotateTicker   *time.Ticker
-	pauseCallbacks []*list.Element[pause.Callback]
+	massFailurePending bool // protected by probeMu
+	checkTicker        *time.Ticker
+	rotateTicker       *time.Ticker
+	pauseCallbacks     []*list.Element[pause.Callback]
 }
 
 func newProber(
@@ -205,6 +209,12 @@ func (p *prober) Start(parent context.Context) {
 			confirmActiveBlip:       true,
 			deferOptimizationIfBusy: true,
 		}
+		if p.cfg.selectionMode == SelectionModeLatency {
+			// Order warm candidates first but let all workers share one decision.
+			startupOpts.startup = true
+			p.runProbeBatchWithOpts(ctx, append(phase1, phase2...), time.Time{}, startupOpts)
+			return
+		}
 		p.runProbeBatchWithOpts(ctx, phase1, time.Time{}, startupOpts)
 		if len(phase2) > 0 && ctx.Err() == nil {
 			p.runProbeBatchWithOpts(ctx, phase2, time.Time{}, startupOpts)
@@ -265,6 +275,10 @@ func (p *prober) startSchedulers(ctx context.Context) {
 				case <-closeCh:
 					return
 				case <-checkT.C:
+					if p.cfg.selectionMode == SelectionModeLatency {
+						p.runScheduledLatencyCheck(ctx)
+						continue
+					}
 					p.runProbeBatchWithOpts(ctx, p.allTargets(), time.Time{}, probeBatchOptions{
 						confirmActiveBlip:       true,
 						deferOptimizationIfBusy: true,
@@ -367,10 +381,7 @@ func (p *prober) InterfaceUpdated(ctx context.Context) {
 					if deferredCtx == nil {
 						deferredCtx = context.Background()
 					}
-					p.runProbeBatchWithOpts(deferredCtx, p.allTargets(), time.Time{}, probeBatchOptions{
-						confirmActiveBlip:       true,
-						deferOptimizationIfBusy: true,
-					})
+					p.checkAfterInterfaceChange(deferredCtx)
 				})
 			}
 		}
@@ -391,11 +402,19 @@ func (p *prober) InterfaceUpdated(ctx context.Context) {
 		baseCtx = ctx
 	}
 	go func() {
-		p.runProbeBatchWithOpts(baseCtx, p.allTargets(), time.Time{}, probeBatchOptions{
-			confirmActiveBlip:       true,
-			deferOptimizationIfBusy: true,
-		})
+		p.checkAfterInterfaceChange(baseCtx)
 	}()
+}
+
+func (p *prober) checkAfterInterfaceChange(ctx context.Context) {
+	if p.cfg.selectionMode == SelectionModeLatency && !p.localOffline.Load() && p.scorer.isCurrentActiveHealthy() {
+		p.verifyActiveHealth(ctx, p.scorer.activeTagSnapshot())
+		return
+	}
+	p.runProbeBatchWithOpts(ctx, p.allTargets(), time.Time{}, probeBatchOptions{
+		confirmActiveBlip:       true,
+		deferOptimizationIfBusy: true,
+	})
 }
 
 func (p *prober) TriggerUrgentProbe(focusTag string) bool {
@@ -471,6 +490,18 @@ func (p *prober) CheckAllNow(ctx context.Context) {
 			ctx = context.Background()
 		}
 	}
+	if p.cfg.selectionMode == SelectionModeLatency {
+		p.checkDoneMu.Lock()
+		done, full := p.checkDoneCh, p.checkingAll
+		p.checkDoneMu.Unlock()
+		if done != nil && full {
+			select {
+			case <-ctx.Done():
+			case <-done:
+			}
+			return
+		}
+	}
 	p.runProbeBatch(ctx, p.allTargets(), time.Time{})
 }
 
@@ -487,6 +518,39 @@ func (p *prober) defaultProbe(ctx context.Context, tag string) (uint16, error) {
 		timeout = probeTimeout
 	}
 	return customUrltest.ProbeOutbound(ctx, ob, p.link, timeout)
+}
+
+// Called under probeMu. Preserve the last known carrier across a transient
+// network handover. One full retry uses the existing scheduler; a second
+// failed round is applied normally. Never reschedule while locally offline.
+func (p *prober) deferMassFailure(ctx context.Context, total, succeeded int, now time.Time) bool {
+	if succeeded > 0 {
+		p.massFailurePending = false
+		return false
+	}
+	if total < 2 {
+		return false
+	}
+	offline := p.connectivityCheckFn != nil && !p.connectivityCheckFn(ctx)
+	p.localOffline.Store(offline)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if offline {
+		p.massFailurePending = false
+		p.resetCheckScheduleLocked(now)
+		return true
+	}
+	if p.massFailurePending || p.checkTicker == nil || p.closed || !p.scorer.isCurrentActiveHealthy() {
+		return false
+	}
+	p.massFailurePending = true
+	retry := min(8*time.Second, p.cfg.checkInterval)
+	if retry <= 0 {
+		retry = 8 * time.Second
+	}
+	p.nextCheckAt = p.now().Add(retry)
+	p.checkTicker.Reset(retry)
+	return true
 }
 
 func (p *prober) defaultConnectivityCheck(ctx context.Context) bool {
@@ -518,13 +582,17 @@ func (p *prober) runProbeBatchWithOpts(ctx context.Context, targets []string, no
 	p.probeMu.Lock()
 	defer p.probeMu.Unlock()
 
+	if opts.startup && !p.LastCheckTime().IsZero() {
+		return nil // manual full check already finished before the startup timer
+	}
 	return p.runProbeBatchLocked(ctx, targets, now, opts)
 }
 
-func (p *prober) beginCheckingLocked() chan struct{} {
+func (p *prober) beginCheckingLocked(full bool) chan struct{} {
 	p.checkDoneMu.Lock()
 	doneCh := make(chan struct{})
 	p.checkDoneCh = doneCh
+	p.checkingAll = full
 	p.checking.Store(true)
 	p.checkDoneMu.Unlock()
 	return doneCh
@@ -570,8 +638,16 @@ func (p *prober) verifyActiveHealth(ctx context.Context, focusTag string) {
 		return
 	}
 
-	doneCh := p.beginCheckingLocked()
+	doneCh := p.beginCheckingLocked(false)
 	defer p.endCheckingLocked(doneCh)
+
+	if p.cfg.selectionMode == SelectionModeLatency {
+		if focusTag != "" && activeTag != focusTag {
+			return
+		}
+		p.runLatencyRound(ctx, p.allTargets(), time.Time{}, activeTag, probeBatchOptions{verifyOnly: true})
+		return
+	}
 
 	delay, err := p.probeFn(ctx, activeTag)
 	if (err != nil || delay == 0) && p.recentTrafficSuccessFn != nil && p.recentTrafficSuccessFn(activeTag, p.now()) && ctx.Err() == nil {
@@ -591,6 +667,7 @@ func (p *prober) verifyActiveHealth(ctx context.Context, focusTag string) {
 
 	now := p.now()
 	if err == nil && delay > 0 {
+		p.massFailurePending = false
 		p.localOffline.Store(false)
 		p.scorer.recordSample(activeTag, delay, nil, now)
 		if p.onProbeSuccessFn != nil {
@@ -690,14 +767,8 @@ func (p *prober) verifyActiveHealth(ctx context.Context, focusTag string) {
 		}
 	}
 
-	if len(outcomes) >= 2 && successCount == 0 {
-		if p.connectivityCheckFn != nil && !p.connectivityCheckFn(ctx) {
-			p.localOffline.Store(true)
-			p.mu.Lock()
-			p.resetCheckScheduleLocked(finishNow)
-			p.mu.Unlock()
-			return
-		}
+	if p.deferMassFailure(ctx, len(outcomes), successCount, finishNow) {
+		return
 	}
 	p.localOffline.Store(false)
 
@@ -769,8 +840,12 @@ func (p *prober) runProbeBatchLocked(ctx context.Context, targets []string, now 
 		}
 	}
 
-	doneCh := p.beginCheckingLocked()
+	doneCh := p.beginCheckingLocked(true)
 	defer p.endCheckingLocked(doneCh)
+
+	if p.cfg.selectionMode == SelectionModeLatency {
+		return p.runLatencyRound(ctx, uniq, now, activeAtStart, opts)
+	}
 
 	var earlyMu sync.Mutex
 	recordedEarly := make(map[string]bool, len(uniq))
@@ -854,15 +929,8 @@ func (p *prober) runProbeBatchLocked(ctx context.Context, targets []string, now 
 		return nil
 	}
 
-	// Outage immunity: when >= 2 targets tested and 100% failed, roll back only when local device/service is paused/offline.
-	if len(outcomes) >= 2 && successCount == 0 {
-		if p.connectivityCheckFn != nil && !p.connectivityCheckFn(ctx) {
-			p.localOffline.Store(true)
-			p.mu.Lock()
-			p.resetCheckScheduleLocked(now)
-			p.mu.Unlock()
-			return delays
-		}
+	if p.deferMassFailure(ctx, len(outcomes), successCount, now) {
+		return delays
 	}
 	p.localOffline.Store(false)
 

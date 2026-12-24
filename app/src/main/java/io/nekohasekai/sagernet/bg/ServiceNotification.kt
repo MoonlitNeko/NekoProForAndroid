@@ -10,11 +10,8 @@ import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Color
-import android.graphics.drawable.Icon
 import android.os.Build
-import android.os.Bundle
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
@@ -37,13 +34,14 @@ import io.nekohasekai.sagernet.utils.IpRiskParser
 import io.nekohasekai.sagernet.widget.OwnBoxWidgetHelper
 import kotlinx.coroutines.channels.Channel
 import io.nekohasekai.sagernet.ui.SwitchActivity
+import io.nekohasekai.sagernet.utils.LandingIpInfo
 import io.nekohasekai.sagernet.utils.LandingIpManager
 import io.nekohasekai.sagernet.utils.Theme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -56,6 +54,7 @@ class ServiceNotification(
     visible: Boolean = false,
 ) : BroadcastReceiver() {
 
+    private val liveUpdates = LiveUpdateNotification(service as Context)
     private val channelId = channel
     private val isVisible = visible
 
@@ -91,10 +90,13 @@ class ServiceNotification(
         }
     }
 
-    var listenPostSpeed = true
+    @Volatile var listenPostSpeed = true
 
     private val connectStartTime = System.currentTimeMillis()
     private var lastStats: SpeedDisplayData = SpeedDisplayData()
+    @Volatile private var lastStandardSpeed: SpeedDisplayData? = null
+    private var lastStandardDirect = false
+    private var lastStandardAt = 0L
     private data class ToolboxSpeed(val requestId: String, val direct: Boolean, val tx: Long, val rx: Long)
     private var toolboxSpeed: ToolboxSpeed? = null
     private var toolboxSpeedExpiry: Job? = null
@@ -159,88 +161,6 @@ class ServiceNotification(
         target.setLargeIcon(null as Bitmap?)
     }
 
-    private fun applyLiveUpdateProperties(
-        builder: NotificationCompat.Builder,
-        showCapsule: Boolean,
-        collapsedTitle: String,
-        expandedTitle: String,
-        contentText: String,
-        subText: String?
-    ) {
-        builder.setOngoing(true)
-        applyNotificationBranding(builder)
-        val extras = builder.extras
-        if (showCapsule) {
-            builder.setCategory(NotificationCompat.CATEGORY_STATUS)
-            builder.priority = NotificationCompat.PRIORITY_LOW
-
-            try {
-                val method = builder.javaClass.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType)
-                method.invoke(builder, true)
-            } catch (_: Throwable) {}
-
-            extras.putBoolean("android.requestPromotedOngoing", true)
-            extras.putCharSequence("android.shortCriticalText", collapsedTitle)
-            extras.putString("capsule_text", collapsedTitle)
-            val liveIconRes = resolveLiveUpdateIconRes(service as Context)
-            try {
-                val baseInfo = JSONObject().apply {
-                    put("title", collapsedTitle)
-                    put("content", contentText)
-                    if (!subText.isNullOrEmpty()) {
-                        put("subTitle", subText)
-                    }
-                }
-                val focusParam = JSONObject().apply {
-                    put("type", 1)
-                    put("baseInfo", baseInfo)
-                    put("param_v2", JSONObject().apply {
-                        put("baseInfo", baseInfo)
-                        put("smallIsland", JSONObject().apply {
-                            put("picInfo", JSONObject().apply {
-                                put("type", 1)
-                                put("pic", "miui.focus.pic_app")
-                            })
-                        })
-                        put("bigIsland", JSONObject())
-                    })
-                }
-                extras.putString("miui.focus.param", focusParam.toString())
-            } catch (_: Throwable) {}
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                try {
-                    val pics = Bundle().apply {
-                        putParcelable(
-                            "miui.focus.pic_app",
-                            Icon.createWithResource(service as Context, liveIconRes)
-                        )
-                    }
-                    extras.putBundle("miui.focus.pics", pics)
-                } catch (_: Throwable) {}
-            }
-        } else {
-            builder.setCategory(NotificationCompat.CATEGORY_SERVICE)
-            builder.priority = NotificationCompat.PRIORITY_LOW
-
-            try {
-                val method = builder.javaClass.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType)
-                method.invoke(builder, false)
-            } catch (_: Throwable) {}
-
-            extras.putBoolean("android.requestPromotedOngoing", false)
-            extras.remove("capsule_text")
-            extras.remove("android.shortCriticalText")
-            extras.remove("miui.focus.param")
-            extras.remove("miui.focus.pics")
-            try {
-                val focusParam = JSONObject().apply {
-                    put("type", 0)
-                }
-                extras.putString("miui.focus.param", focusParam.toString())
-            } catch (_: Throwable) {}
-        }
-    }
-
     suspend fun postStateUpdate(state: BaseService.State) {
         if (state == BaseService.State.Suspended || service.data.isSmartStopped) return
         if (DataStore.liveUpdateEnabled) {
@@ -282,10 +202,7 @@ class ServiceNotification(
                     1,
                 )
             )
-            it.extras.remove("capsule_text")
-            it.extras.remove("android.shortCriticalText")
-            it.extras.remove("miui.focus.param")
-            it.extras.remove("miui.focus.pics")
+            liveUpdates.clear(it)
         }
         update()
     }
@@ -306,35 +223,12 @@ class ServiceNotification(
 
     private fun applyFormattedLiveUpdate(
         target: NotificationCompat.Builder,
-        info: LiveUpdateFormatter.LiveUpdateInfo,
-        tpls: LiveUpdateFormatter.Templates,
+        card: LiveUpdateCard,
         showCapsule: Boolean,
-        formattedCollapsed: String,
-        fallbackTitle: String,
     ) {
-        val formattedTitle = LiveUpdateFormatter.format(tpls.title, info).ifEmpty { fallbackTitle }
-        val formattedContent = LiveUpdateFormatter.format(tpls.content, info)
-        val formattedSubText = LiveUpdateFormatter.format(tpls.subText, info)
-
-        target.setContentTitle(formattedCollapsed)
-        target.setContentText(formattedContent.ifEmpty { null })
-        target.setSubText(formattedSubText.ifEmpty { null })
-
-        val bigTextStyle = NotificationCompat.BigTextStyle()
-        bigTextStyle.setBigContentTitle(formattedTitle)
-        bigTextStyle.bigText(formattedContent.ifEmpty { formattedTitle })
-        bigTextStyle.setSummaryText(formattedSubText.ifEmpty { null })
-        target.setStyle(bigTextStyle)
-
-        applyLiveUpdateProperties(
-            target,
-            showCapsule,
-            formattedCollapsed,
-            formattedTitle,
-            formattedContent,
-            formattedSubText
-        )
-        lastCollapsedText = formattedCollapsed
+        applyNotificationBranding(target)
+        liveUpdates.apply(target, card, showCapsule)
+        lastCollapsedText = card.collapsed
         lastShowCapsule = showCapsule
     }
 
@@ -457,18 +351,32 @@ class ServiceNotification(
         if (DataStore.liveUpdateEnabled) {
             val showCapsule = DataStore.liveUpdateShowCapsule
             val info = buildLiveUpdateInfo(stats)
-            val tpls = LiveUpdateFormatter.getTemplates()
-            val formattedCollapsed = LiveUpdateFormatter.format(tpls.collapsed, info).ifEmpty { currentTitle }
-            val target = if (formattedCollapsed != lastCollapsedText || lastShowCapsule != showCapsule) {
+            val card = LiveUpdateFormatter.getTemplates().render(info, currentTitle)
+            val target = if (card.collapsed != lastCollapsedText || lastShowCapsule != showCapsule) {
                 rebuildBuilderLocked(currentTitle)
             } else {
                 builder
             }
-            applyFormattedLiveUpdate(target, info, tpls, showCapsule, formattedCollapsed, currentTitle)
+            applyFormattedLiveUpdate(target, card, showCapsule)
+            notifyLocked(builder)
         } else {
-            applyStandardSpeedContent(builder, withToolboxSpeed(stats))
+            if (lastShowCapsule != null) {
+                liveUpdates.reset()
+                lastShowCapsule = null
+                lastCollapsedText = null
+                rebuildBuilderLocked(currentTitle)
+            }
+            val display = withToolboxSpeed(stats)
+            val now = android.os.SystemClock.elapsedRealtime()
+            val direct = showDirectSpeed
+            // Skip identical notifications only. Widgets and live updates have separate refresh rules.
+            if (display == lastStandardSpeed && direct == lastStandardDirect && now - lastStandardAt < 30_000L) return
+            applyStandardSpeedContent(builder, display)
+            notifyLocked(builder)
+            lastStandardAt = now
+            lastStandardDirect = direct
+            lastStandardSpeed = display.copy()
         }
-        NotificationManagerCompat.from(service as Service).notify(notificationId, builder.build())
     }
 
     suspend fun postNotificationTitle(newTitle: String) {
@@ -479,7 +387,7 @@ class ServiceNotification(
         currentTitle = newTitle
         buildLock.withLock {
             builder.setContentTitle(newTitle)
-            NotificationManagerCompat.from(service as Service).notify(notificationId, builder.build())
+            notifyLocked(builder)
         }
     }
 
@@ -497,16 +405,16 @@ class ServiceNotification(
             if (DataStore.liveUpdateEnabled) {
                 val showCapsule = DataStore.liveUpdateShowCapsule
                 val info = buildLiveUpdateInfo(lastStats)
-                val tpls = LiveUpdateFormatter.getTemplates()
-                val formattedCollapsed = LiveUpdateFormatter.format(tpls.collapsed, info).ifEmpty { newTitle }
-                applyFormattedLiveUpdate(target, info, tpls, showCapsule, formattedCollapsed, newTitle)
+                val card = LiveUpdateFormatter.getTemplates().render(info, newTitle)
+                applyFormattedLiveUpdate(target, card, showCapsule)
             } else {
+                liveUpdates.reset()
                 target.setContentTitle(newTitle)
                 target.setContentText(null)
                 target.setSubText(null)
                 target.setStyle(null)
             }
-            NotificationManagerCompat.from(service as Service).notify(notificationId, target.build())
+            notifyLocked(target)
         }
         if (DataStore.liveUpdateEnabled) {
             probeEgress(forceRefresh = true, debounceMs = 350L, isAutoRefresh = true)
@@ -517,6 +425,7 @@ class ServiceNotification(
         lastCollapsedText = null
         lastShowCapsule = null
         buildLock.withLock {
+            liveUpdates.reset()
             rebuildBuilderLocked(currentTitle)
         }
         postNotificationSpeedUpdate(lastStats)
@@ -550,9 +459,19 @@ class ServiceNotification(
             changed = true
         }
         val cleanCode = IpRiskParser.normalizeCountryCode(countryCode)
-        if (cleanCode.isNotEmpty() && cleanCode != currentEgressCountryCode) {
-            currentEgressCountryCode = cleanCode
-            changed = true
+        if (cleanCode.isNotEmpty()) {
+            val targetProfileId = if (profileId > 0L) profileId else {
+                val activeProfile = service.data.proxy?.profile
+                    ?: runCatching { SagerDatabase.proxyDao.getById(DataStore.selectedProxy) }.getOrNull()
+                LiveUpdateFormatter.resolveEffectiveProfileId(activeProfile, DataStore.selectedProxy)
+            }
+            if (targetProfileId > 0L) {
+                LandingIpManager.recordProfileCountry(targetProfileId, cleanCode)
+            }
+            if (cleanCode != currentEgressCountryCode) {
+                currentEgressCountryCode = cleanCode
+                changed = true
+            }
         }
         if (changed) {
             postNotificationSpeedUpdate(lastStats)
@@ -577,6 +496,38 @@ class ServiceNotification(
         update()
     }
 
+    private fun applyProbeResult(info: LandingIpInfo, generation: Long, effectiveProfileId: Long): Boolean {
+        if (egressProbeGeneration.get() != generation) return false
+        val latestProfile = service.data.proxy?.profile
+            ?: runCatching { SagerDatabase.proxyDao.getById(DataStore.selectedProxy) }.getOrNull()
+        if (LiveUpdateFormatter.resolveEffectiveProfileId(latestProfile, DataStore.selectedProxy) != effectiveProfileId) {
+            return false
+        }
+        var changed = false
+        if (info.ip.isNotEmpty() && info.ip != currentEgressIp) {
+            currentEgressIp = info.ip
+            changed = true
+        }
+        val c = LiveUpdateFormatter.cleanCountryName(info.country)
+        if (c.isNotEmpty() && c != currentEgressCountry) {
+            currentEgressCountry = c
+            changed = true
+        }
+        val cc = IpRiskParser.normalizeCountryCode(info.countryCode)
+        if (cc.isNotEmpty() && cc != currentEgressCountryCode) {
+            currentEgressCountryCode = cc
+            changed = true
+        }
+        if (changed) {
+            runOnDefaultDispatcher {
+                if (egressProbeGeneration.get() == generation) {
+                    postNotificationSpeedUpdate(lastStats)
+                }
+            }
+        }
+        return changed
+    }
+
     private fun probeEgress(
         forceRefresh: Boolean = false,
         debounceMs: Long = 0L,
@@ -599,49 +550,38 @@ class ServiceNotification(
 
             val cached = if (forceRefresh) null else LandingIpManager.getCachedInfo(expectedProfileId = effectiveProfileId)
             if (cached != null && cached.ip.isNotEmpty()) {
-                if (egressProbeGeneration.get() != generation) return@runOnDefaultDispatcher
-                currentEgressIp = cached.ip
-                if (cached.country.isNotEmpty()) {
-                    currentEgressCountry = LiveUpdateFormatter.cleanCountryName(cached.country)
-                }
-                val cachedCode = IpRiskParser.normalizeCountryCode(cached.countryCode)
-                if (cachedCode.isNotEmpty()) {
-                    currentEgressCountryCode = cachedCode
-                }
-                postNotificationSpeedUpdate(lastStats)
+                applyProbeResult(cached, generation, effectiveProfileId)
             } else if (service.data.state == BaseService.State.Connected) {
-                LandingIpManager.queryLandingIp(
-                    profileId = effectiveProfileId,
-                    forceRefresh = forceRefresh,
-                    isAutoRefresh = isAutoRefresh,
-                ) { info ->
-                    if (egressProbeGeneration.get() != generation) return@queryLandingIp
-                    val latestProfile = service.data.proxy?.profile
-                        ?: runCatching { SagerDatabase.proxyDao.getById(DataStore.selectedProxy) }.getOrNull()
-                    if (LiveUpdateFormatter.resolveEffectiveProfileId(latestProfile, DataStore.selectedProxy) != effectiveProfileId) {
-                        return@queryLandingIp
+                val retrySchedule = listOf(
+                    0L to isAutoRefresh,
+                    2_000L to false,
+                    (LandingIpManager.AUTO_FAILURE_BACKOFF_MS + 250L) to true,
+                )
+                for ((attempt, spec) in retrySchedule.withIndex()) {
+                    val (waitMs, autoRefresh) = spec
+                    if (attempt > 0) {
+                        delay(waitMs)
+                        if (egressProbeGeneration.get() != generation) return@runOnDefaultDispatcher
+                        if (service.data.state != BaseService.State.Connected || service.data.isSmartStopped) return@runOnDefaultDispatcher
+                        if (!currentEgressCountry.isNullOrEmpty()) return@runOnDefaultDispatcher
                     }
-                    var changed = false
-                    if (info.ip.isNotEmpty() && info.ip != currentEgressIp) {
-                        currentEgressIp = info.ip
-                        changed = true
+                    val result = LandingIpManager.queryLandingIp(
+                        profileId = effectiveProfileId,
+                        forceRefresh = forceRefresh && attempt == 0,
+                        isAutoRefresh = autoRefresh,
+                    ) { info ->
+                        applyProbeResult(info, generation, effectiveProfileId)
                     }
-                    val c = LiveUpdateFormatter.cleanCountryName(info.country)
-                    if (c.isNotEmpty() && c != currentEgressCountry) {
-                        currentEgressCountry = c
-                        changed = true
-                    }
-                    val cc = IpRiskParser.normalizeCountryCode(info.countryCode)
-                    if (cc.isNotEmpty() && cc != currentEgressCountryCode) {
-                        currentEgressCountryCode = cc
-                        changed = true
-                    }
-                    if (changed) {
-                        runOnDefaultDispatcher {
-                            if (egressProbeGeneration.get() == generation) {
-                                postNotificationSpeedUpdate(lastStats)
-                            }
-                        }
+                    if (result.isSuccess) {
+                        applyProbeResult(result.getOrThrow(), generation, effectiveProfileId)
+                        if (!currentEgressCountry.isNullOrEmpty()) return@runOnDefaultDispatcher
+                    } else {
+                        val failure = result.exceptionOrNull()
+                        if (failure is CancellationException) throw failure
+                        if (failure?.message == "Landing IP query superseded") return@runOnDefaultDispatcher
+                        if (egressProbeGeneration.get() != generation) return@runOnDefaultDispatcher
+                        if (service.data.state != BaseService.State.Connected || service.data.isSmartStopped) return@runOnDefaultDispatcher
+                        if (!currentEgressCountry.isNullOrEmpty()) return@runOnDefaultDispatcher
                     }
                 }
             }
@@ -665,6 +605,7 @@ class ServiceNotification(
     }
 
     private fun rebuildBuilderLocked(baseTitle: String): NotificationCompat.Builder {
+        lastStandardSpeed = null
         val fresh = createBaseBuilder(baseTitle)
         applyActionsLocked(fresh)
         builder = fresh
@@ -699,9 +640,8 @@ class ServiceNotification(
                 if (DataStore.liveUpdateEnabled) {
                     val showCapsule = DataStore.liveUpdateShowCapsule
                     val info = buildLiveUpdateInfo(lastStats)
-                    val tpls = LiveUpdateFormatter.getTemplates()
-                    val formattedCollapsed = LiveUpdateFormatter.format(tpls.collapsed, info).ifEmpty { currentTitle }
-                    applyFormattedLiveUpdate(builder, info, tpls, showCapsule, formattedCollapsed, currentTitle)
+                    val card = LiveUpdateFormatter.getTemplates().render(info, currentTitle)
+                    applyFormattedLiveUpdate(builder, card, showCapsule)
                 }
             }
             show()
@@ -717,6 +657,7 @@ class ServiceNotification(
     private fun applyActionsLocked(target: NotificationCompat.Builder) {
         service as Context
         val actions = notificationActions()
+        val compact = liveUpdates.xiaomi && DataStore.liveUpdateEnabled && DataStore.liveUpdateShowCapsule
         val profileId = service.data.proxy?.profile?.id ?: DataStore.selectedProxy
         val canCycle = (ACTION_NEXT in actions || ACTION_PREVIOUS in actions) && ProfileOrder.canCycle(profileId)
 
@@ -742,7 +683,8 @@ class ServiceNotification(
 
             ACTION_SWITCH -> target.addAction(
                 NotificationCompat.Action.Builder(
-                    R.drawable.ic_notification_switch, service.getText(R.string.notification_switch),
+                    R.drawable.ic_notification_switch,
+                    service.getText(if (compact) R.string.action_switch else R.string.notification_switch),
                     PendingIntent.getActivity(
                         service, 4,
                         Intent(service, SwitchActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -753,7 +695,8 @@ class ServiceNotification(
 
             ACTION_RESET -> target.addAction(
                 broadcastAction(
-                    R.drawable.ic_notification_reset, service.getText(R.string.reset_connections),
+                    R.drawable.ic_notification_reset,
+                    service.getText(if (compact) R.string.action_reset else R.string.reset_connections),
                     Action.RESET_UPSTREAM_CONNECTIONS, 5,
                 )
             )
@@ -770,7 +713,12 @@ class ServiceNotification(
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             Intent.ACTION_SCREEN_ON -> {
+                lastStandardSpeed = null
                 listenPostSpeed = true
+                // Signal after enabling delivery, even on two screen wakes within five seconds.
+                if (service.data.state.started && !service.data.isSmartStopped) {
+                    service.data.proxy?.looper?.triggerWakeup()
+                }
                 if (DataStore.liveUpdateEnabled &&
                     LiveUpdateFormatter.requiresEgressProbe(LiveUpdateFormatter.getTemplates()) &&
                     (currentEgressIp.isNullOrEmpty() || currentEgressCountry.isNullOrEmpty())
@@ -802,15 +750,17 @@ class ServiceNotification(
     private suspend fun show() =
         useBuilder {
             try {
+                val notification = liveUpdates.build(it) { resolveLiveUpdateIconRes(service as Context) }
                 if (Build.VERSION.SDK_INT >= 34) {
                     (service as Service).startForeground(
                         notificationId,
-                        it.build(),
+                        notification,
                         FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
                     )
                 } else {
-                    (service as Service).startForeground(notificationId, it.build())
+                    (service as Service).startForeground(notificationId, notification)
                 }
+                liveUpdates.posted(notificationId)
             } catch (e: Exception) {
                 Toast.makeText(
                     SagerNet.application,
@@ -820,11 +770,17 @@ class ServiceNotification(
             }
         }
 
-    private suspend fun update() = useBuilder {
-        NotificationManagerCompat.from(service as Service).notify(notificationId, it.build())
+    private fun notifyLocked(target: NotificationCompat.Builder) {
+        lastStandardSpeed = null
+        val notification = liveUpdates.build(target) { resolveLiveUpdateIconRes(service as Context) }
+        NotificationManagerCompat.from(service as Service).notify(notificationId, notification)
+        liveUpdates.posted(notificationId)
     }
 
+    private suspend fun update() = useBuilder { notifyLocked(it) }
+
     fun detachWithoutCancel() {
+        liveUpdates.reset()
         listenPostSpeed = false
         egressProbeGeneration.incrementAndGet()
         egressProbeJob?.cancel()
@@ -836,6 +792,7 @@ class ServiceNotification(
     }
 
     fun destroy() {
+        liveUpdates.reset()
         widgetSamples.close()
         widgetJob?.cancel()
         listenPostSpeed = false

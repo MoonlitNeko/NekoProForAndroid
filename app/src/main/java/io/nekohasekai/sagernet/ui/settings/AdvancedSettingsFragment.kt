@@ -4,7 +4,11 @@ import android.os.Bundle
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.Toast
+import androidx.lifecycle.lifecycleScope
 import androidx.preference.Preference
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.preference.SwitchPreferenceCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.Key
@@ -16,7 +20,10 @@ import io.nekohasekai.sagernet.ktx.triggerFullRestart
 import io.nekohasekai.sagernet.ui.MainActivity
 import moe.matsuri.nb4a.ui.EditConfigPreference
 import moe.matsuri.nb4a.ui.LongClickListPreference
+import io.nekohasekai.sagernet.databinding.DialogClearCacheBinding
+import libcore.Libcore
 import java.io.File
+import java.io.IOException
 
 class AdvancedSettingsFragment : BaseSettingsPreferenceFragment() {
 
@@ -151,7 +158,7 @@ class AdvancedSettingsFragment : BaseSettingsPreferenceFragment() {
                 setText(size.toString())
             }
 
-            MaterialAlertDialogBuilder(requireContext()).setTitle("Log buffer size (kb)")
+            MaterialAlertDialogBuilder(requireContext()).setTitle(getString(R.string.msg_log_buffer))
                 .setView(view)
                 .setPositiveButton(android.R.string.ok) { _, _ ->
                     DataStore.logBufSize = view.text.toString().trim().toIntOrNull() ?: 50
@@ -167,14 +174,14 @@ class AdvancedSettingsFragment : BaseSettingsPreferenceFragment() {
         globalCustomConfig?.useConfigStore(Key.GLOBAL_CUSTOM_CONFIG)
 
         findPreference<Preference>(Key.CLEAR_CACHE)?.setOnPreferenceClickListener {
-            MaterialAlertDialogBuilder(requireContext()).apply {
-                setTitle(R.string.clear_cache)
-                setMessage(R.string.clear_cache_confirm)
-                setPositiveButton(android.R.string.ok) { _, _ ->
-                    clearAppCache()
-                }
-                setNegativeButton(android.R.string.cancel, null)
-            }.show()
+            val form = DialogClearCacheBinding.inflate(layoutInflater)
+            if (DataStore.serviceState.started) form.ruleHint.setText(R.string.clear_remote_rules_connected)
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.clear_cache)
+                .setView(form.root)
+                .setPositiveButton(R.string.clear_cache_action) { _, _ -> clearAppCache(form.includeRules.isChecked) }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
             true
         }
 
@@ -197,53 +204,35 @@ class AdvancedSettingsFragment : BaseSettingsPreferenceFragment() {
         globalCustomConfig?.notifyChanged()
     }
 
-    private fun clearAppCache() {
-        try {
-            val cacheDir = SagerNet.application.cacheDir
-            clearDirFiles(cacheDir, skipFiles = setOf("neko.log"))
-
-            val parentDir = cacheDir.parentFile
-            val relativeCache = File(parentDir, "cache")
-            if (relativeCache.exists() && relativeCache.isDirectory) {
-                clearDirFiles(relativeCache)
+    private fun clearAppCache(includeRules: Boolean) {
+        val app = SagerNet.application
+        viewLifecycleOwner.lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    clearFiles(app.cacheDir)
+                    when {
+                        !includeRules -> R.string.clear_cache_success
+                        Libcore.clearRemoteRuleCache(DataStore.serviceState.started) -> R.string.clear_remote_rules_done
+                        else -> R.string.clear_remote_rules_pending
+                    }
+                }
             }
-
-            Toast.makeText(requireContext(), R.string.clear_cache_success, Toast.LENGTH_SHORT).show()
-        } catch (e: Exception) {
-            Toast.makeText(requireContext(), getString(R.string.clear_cache_failed, e.message), Toast.LENGTH_SHORT).show()
-            e.printStackTrace()
+            val message = result.fold({ app.getString(it) }, {
+                app.getString(R.string.clear_cache_failed, it.message ?: it.javaClass.simpleName)
+            })
+            Toast.makeText(app, message, Toast.LENGTH_LONG).show()
         }
     }
 
-    private fun clearDirFiles(dir: File, skipFiles: Set<String> = emptySet()): Boolean {
-        if (dir.isDirectory) {
-            val children = dir.list() ?: return true
-
-            for (child in children) {
-                val childFile = File(dir, child)
-
-                if (child == "neko.log") {
-                    try {
-                        childFile.writeText("")
-                        continue
-                    } catch (e: Exception) {
-                        e.printStackTrace()
-                    }
-                }
-
-                if (child in skipFiles) {
-                    continue
-                }
-
-                if (childFile.isDirectory) {
-                    clearDirFiles(childFile, skipFiles)
-                } else {
-                    childFile.delete()
-                }
+    private fun clearFiles(dir: File) {
+        val files = dir.listFiles() ?: throw IOException(dir.name)
+        for (file in files) {
+            when {
+                file.name.startsWith("cache.db") -> continue
+                file.name == "neko.log" -> file.writeText("")
+                file.isDirectory -> clearFiles(file)
+                !file.delete() && file.exists() -> throw IOException(file.name)
             }
-
-            return true
         }
-        return false
     }
 }

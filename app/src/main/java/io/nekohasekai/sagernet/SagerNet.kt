@@ -26,9 +26,11 @@ import io.nekohasekai.sagernet.ktx.isOss
 import io.nekohasekai.sagernet.ktx.isPreview
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ui.MainActivity
+import io.nekohasekai.sagernet.ui.about.ContributorRepository
 import io.nekohasekai.sagernet.utils.*
 import kotlinx.coroutines.DEBUG_PROPERTY_NAME
 import kotlinx.coroutines.DEBUG_PROPERTY_VALUE_ON
+import kotlinx.coroutines.Job
 import libcore.Libcore
 import moe.matsuri.nb4a.NativeInterface
 import moe.matsuri.nb4a.net.LocalResolverImpl
@@ -52,6 +54,8 @@ class SagerNet : Application(),
     val process: String = JavaUtil.getProcessName()
     private val isMainProcess = process == BuildConfig.APPLICATION_ID
     val isBgProcess = process.endsWith(":bg")
+    internal var subscriptionStartup: Job? = null
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -72,6 +76,7 @@ class SagerNet : Application(),
                 noBackupFilesDir.listFiles { file -> file.name.startsWith("urltest_") }
                     ?.forEach { it.delete() }
             }
+            DataStore.initTilePanelPreference()
             Seq.setContext(this)
             // Write performance mode flag and adaptive Go memory limit so Go's InitCore
             // can apply device-appropriate GC/SoftMemoryLimit settings across Android 9..17+.
@@ -126,7 +131,7 @@ class SagerNet : Application(),
             }
             AppLocale.apply()
             AppIconManager.init(this)
-            runOnDefaultDispatcher {
+            subscriptionStartup = runOnDefaultDispatcher {
                 runCatching {
                     DataStore.migrateSubscriptionUserAgents()
                     DataStore.migrateProfilesOnAppUpdate()
@@ -139,7 +144,10 @@ class SagerNet : Application(),
                 updateNotificationChannels()
                 runCatching {
                     SubscriptionUpdater.reconfigureUpdater()
-                    SubscriptionUpdater.checkPendingUpdates(onlyIfConnected = false)
+                    // An opted-in launch covers due subscriptions too. Only the UI can start it.
+                    if (!DataStore.updateSubscriptionsOnLaunch) {
+                        SubscriptionUpdater.checkPendingUpdates(onlyIfConnected = false)
+                    }
                 }
             }
         }
@@ -173,12 +181,15 @@ class SagerNet : Application(),
 
         if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN && isMainProcess) {
             cleanWebview()
-            System.gc()
+            ContributorRepository.trimAvatarCache()
+            // The UI being hidden is not a memory pressure signal. Avoid
+            // forcing two heaps to collect every time the user changes apps.
+            if (level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return
         }
         if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
             PackageCache.clearLabelCache()
         }
-        // In balanced mode, aggressively return unused Go heap on any trim notification.
+        // Keep the existing native trim policy for memory pressure.
         // In high-performance mode, still compact Go heap when backgrounded/pressured
         // (e.g. Android 17 MemoryLimiter:AnonSwap) so the OS does not kill the tunnel.
         if (!DataStore.performancePriorityMode || level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {

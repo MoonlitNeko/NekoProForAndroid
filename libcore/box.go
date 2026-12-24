@@ -3,6 +3,7 @@ package libcore
 import (
 	"context"
 	"crypto/tls"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -57,29 +58,140 @@ func sanitizeTunStack(cfg string) string {
 	return tunStackRe.ReplaceAllString(cfg, `"stack": "go"`)
 }
 
-func deduplicateTags(tags []string) []string {
-	if len(tags) == 0 {
-		return []string{"direct"}
+// Older OwnBox exports set both switches together. Beta 2 accepts a single
+// method. Migrate only that legacy pair and leave custom methods untouched.
+func migrateLegacyTLS(config string) string {
+	if !strings.Contains(config, `"record_fragment"`) {
+		return config
 	}
-	seen := make(map[string]struct{}, len(tags))
-	result := make([]string, 0, len(tags))
-	for _, t := range tags {
-		trimmed := strings.TrimSpace(t)
-		if trimmed == "" {
+	var root map[string]any
+	decoder := json.NewDecoder(strings.NewReader(config))
+	decoder.UseNumber()
+	if decoder.Decode(&root) != nil || !json.Valid([]byte(config)) {
+		return config
+	}
+	changed := false
+	outbounds, _ := root["outbounds"].([]any)
+	for _, raw := range outbounds {
+		ob, _ := raw.(map[string]any)
+		tls, _ := ob["tls"].(map[string]any)
+		if tls["fragment"] == true && tls["record_fragment"] == true {
+			tls["fragment"] = "segment"
+			delete(tls, "record_fragment")
+			changed = true
+		}
+	}
+	if changed {
+		if data, err := json.Marshal(root); err == nil {
+			return string(data)
+		}
+	}
+	return config
+}
+
+type outboundRefKey struct {
+	tag        string
+	parameters string
+}
+
+func makeOutboundRefKey(ref option.OutboundReference) outboundRefKey {
+	return outboundRefKey{
+		tag:        strings.TrimSpace(ref.Tag),
+		parameters: strings.TrimSpace(string(ref.Parameters)),
+	}
+}
+
+func wireGuardPeer0Map(endpoints []option.Endpoint) map[string]string {
+	var peer0 map[string]string
+	for i, ep := range endpoints {
+		if ep.Type != constant.TypeWireGuard {
 			continue
 		}
-		if _, ok := seen[trimmed]; !ok {
-			seen[trimmed] = struct{}{}
-			result = append(result, trimmed)
+		wgOpt, ok := ep.Options.(*option.WireGuardEndpointOptions)
+		if !ok || wgOpt == nil || len(wgOpt.Peers) == 0 || wgOpt.Peers[0].Tag == "" {
+			continue
+		}
+		legacy := false
+		for _, peer := range wgOpt.Peers {
+			if peer.AllowedIPs != nil {
+				legacy = true
+				break
+			}
+		}
+		if legacy {
+			continue
+		}
+		epTag := ep.Tag
+		if epTag == "" {
+			epTag = F.ToString(i)
+		}
+		if peer0 == nil {
+			peer0 = make(map[string]string)
+		}
+		peer0[epTag] = wgOpt.Peers[0].Tag
+	}
+	return peer0
+}
+
+func canonicalOutboundRefKey(ref option.OutboundReference, wgPeer0 map[string]string) outboundRefKey {
+	key := makeOutboundRefKey(ref)
+	if key.parameters != "" && wgPeer0 != nil {
+		if peer0Tag := wgPeer0[key.tag]; peer0Tag != "" {
+			var params map[string]any
+			if err := json.Unmarshal(ref.Parameters, &params); err == nil && len(params) == 1 {
+				if p, ok := params["peer"].(string); ok && p == peer0Tag {
+					return outboundRefKey{tag: key.tag}
+				}
+			}
+		}
+	}
+	return key
+}
+
+func deduplicateOutboundReferences(refs []option.OutboundReference, wgPeer0 map[string]string) []option.OutboundReference {
+	if len(refs) == 0 {
+		return []option.OutboundReference{{Tag: "direct"}}
+	}
+	seen := make(map[outboundRefKey]struct{}, len(refs))
+	result := make([]option.OutboundReference, 0, len(refs))
+	for _, ref := range refs {
+		key := canonicalOutboundRefKey(ref, wgPeer0)
+		if key.tag == "" {
+			continue
+		}
+		ref.Tag = key.tag
+		if _, ok := seen[key]; !ok {
+			seen[key] = struct{}{}
+			result = append(result, ref)
 		}
 	}
 	if len(result) == 0 {
-		return []string{"direct"}
+		return []option.OutboundReference{{Tag: "direct"}}
 	}
 	return result
 }
 
+func sanitizeDefaultReference(def option.OutboundReference, members []option.OutboundReference, wgPeer0 map[string]string) option.OutboundReference {
+	def.Tag = strings.TrimSpace(def.Tag)
+	if def.Tag == "" {
+		return option.OutboundReference{}
+	}
+	defKey := canonicalOutboundRefKey(def, wgPeer0)
+	for _, ref := range members {
+		if canonicalOutboundRefKey(ref, wgPeer0) == defKey {
+			return def
+		}
+	}
+	return option.OutboundReference{}
+}
+
 func sanitizeOutbounds(outbounds []option.Outbound) {
+	sanitizeOutboundsWithEndpoints(outbounds, nil)
+}
+
+func sanitizeOutboundsWithEndpoints(outbounds []option.Outbound, endpoints []option.Endpoint) {
+	wgPeer0 := wireGuardPeer0Map(endpoints)
+	sanitizeUTLSFingerprints(outbounds)
 	for i := range outbounds {
 		ob := &outbounds[i]
 
@@ -126,7 +238,7 @@ func sanitizeOutbounds(outbounds []option.Outbound) {
 		switch ob.Type {
 		case "direct":
 			if dirOpt, ok := ob.Options.(*option.DirectOutboundOptions); ok {
-				dirOpt.Detour = ""
+				dirOpt.Detour = option.OutboundReference{}
 			}
 		case "anytls":
 			if anyOpt, ok := ob.Options.(*option.AnyTLSOutboundOptions); ok {
@@ -185,7 +297,7 @@ func sanitizeOutbounds(outbounds []option.Outbound) {
 			}
 		case "wireguard":
 			if wgOpt, ok := ob.Options.(*option.WireGuardEndpointOptions); ok {
-				if wgOpt.Detour != "" && wgOpt.ListenPort != 0 {
+				if wgOpt.Detour.Tag != "" && wgOpt.ListenPort != 0 {
 					wgOpt.ListenPort = 0
 				}
 			}
@@ -197,27 +309,24 @@ func sanitizeOutbounds(outbounds []option.Outbound) {
 			}
 		case "selector":
 			if selOpt, ok := ob.Options.(*option.SelectorOutboundOptions); ok {
-				selOpt.Outbounds = deduplicateTags(selOpt.Outbounds)
-				if selOpt.Default != "" {
-					found := false
-					for _, tag := range selOpt.Outbounds {
-						if tag == selOpt.Default {
-							found = true
-							break
-						}
-					}
-					if !found {
-						selOpt.Default = ""
-					}
-				}
+				selOpt.Outbounds = deduplicateOutboundReferences(selOpt.Outbounds, wgPeer0)
+				selOpt.Default = sanitizeDefaultReference(selOpt.Default, selOpt.Outbounds, wgPeer0)
 			}
 		case "urltest":
-			if urlOpt, ok := ob.Options.(*option.URLTestOutboundOptions); ok {
-				urlOpt.Outbounds = deduplicateTags(urlOpt.Outbounds)
+			switch urlOpt := ob.Options.(type) {
+			case *option.URLTestOutboundOptions:
+				urlOpt.Outbounds = deduplicateOutboundReferences(urlOpt.Outbounds, wgPeer0)
+			case *urltest.URLTestOptions:
+				urlOpt.Outbounds = deduplicateOutboundReferences(urlOpt.Outbounds, wgPeer0)
 			}
 		case "loadbalance":
 			if lbOpt, ok := ob.Options.(*loadbalance.LoadBalanceOptions); ok {
-				lbOpt.Outbounds = deduplicateTags(lbOpt.Outbounds)
+				lbOpt.Outbounds = deduplicateOutboundReferences(lbOpt.Outbounds, wgPeer0)
+				lbOpt.Default = sanitizeDefaultReference(lbOpt.Default, lbOpt.Outbounds, wgPeer0)
+			}
+		case autoselect.TypeAutoSelect:
+			if asOpt, ok := ob.Options.(*autoselect.AutoSelectOptions); ok {
+				asOpt.Outbounds = deduplicateOutboundReferences(asOpt.Outbounds, wgPeer0)
 			}
 		case "naive":
 			if naiveOpt, ok := ob.Options.(*option.NaiveOutboundOptions); ok {
@@ -235,7 +344,6 @@ func sanitizeOutbounds(outbounds []option.Outbound) {
 					naiveOpt.TLS.ClientKey = nil
 					naiveOpt.TLS.ClientKeyPath = ""
 					naiveOpt.TLS.Fragment = ""
-					naiveOpt.TLS.RecordFragmentSetLx = false
 					naiveOpt.TLS.KernelTx = false
 					naiveOpt.TLS.KernelRx = false
 					naiveOpt.TLS.UTLS = nil
@@ -249,9 +357,9 @@ func sanitizeOutbounds(outbounds []option.Outbound) {
 func ruleActionRefs(action option.RuleAction) (outboundTag, serverTag string) {
 	switch action.Action {
 	case "", constant.RuleActionTypeRoute:
-		outboundTag = action.RouteOptions.Outbound
+		outboundTag = action.RouteOptions.Outbound.Tag
 	case constant.RuleActionTypeBypass:
-		outboundTag = action.BypassOptions.Outbound
+		outboundTag = action.BypassOptions.Outbound.Tag
 	case constant.RuleActionTypeResolve:
 		serverTag = action.ResolveOptions.Server
 	}
@@ -339,9 +447,9 @@ func sanitizeConfigOptions(options *option.Options) {
 	}
 
 	if options.Route != nil {
-		if options.Route.Final != "" && !validOutbounds[options.Route.Final] {
-			log.Printf("sanitizeConfigOptions: clear missing route.final=%q", options.Route.Final)
-			options.Route.Final = ""
+		if options.Route.Final.Tag != "" && !validOutbounds[options.Route.Final.Tag] {
+			log.Printf("sanitizeConfigOptions: clear missing route.final=%q", options.Route.Final.Tag)
+			options.Route.Final = option.OutboundReference{}
 		}
 		if len(options.Route.Rules) > 0 {
 			keptRouteRules := options.Route.Rules[:0]
@@ -471,14 +579,19 @@ type BoxInstance struct {
 
 	appTrafficMu sync.Mutex
 	appConnSeen  map[uuid.UUID]appConnTrafficMark
+	appSample    uint64
 	appPending   map[appTrafficKey]*appTrafficDeltaItem
 
 	toolboxTrafficMu     sync.Mutex
-	toolboxConnSeen      map[uuid.UUID]toolboxConnMark
+	toolboxConnSeen      map[uuid.UUID]appConnTrafficMark
+	toolboxSample        uint64
 	toolboxHostPending   map[string]*toolboxTrafficCounter
 	toolboxRulePending   map[string]*toolboxTrafficCounter
 	toolboxHourlyPending map[int]*toolboxTrafficCounter
 
+	ruleCacheLock  *os.File
+	rulesContext   context.Context
+	remoteRules    []remoteRule
 	routeOptions   *option.RouteOptions
 	dnsOptions     *option.DNSOptions
 	ruleSetPaths   map[string]string
@@ -487,6 +600,16 @@ type BoxInstance struct {
 	urlTestMu      sync.Mutex
 	urlTestClients map[string]*cachedUrlTestClient
 	urlTestGen     atomic.Uint64
+	probeCtx       context.Context
+	cancelProbe    context.CancelFunc
+}
+
+// CancelUrlTest interrupts only an isolated test, never the running VPN or a
+// shared main-instance client. The owner still closes its box after UrlTest returns.
+func (b *BoxInstance) CancelUrlTest() {
+	if b != nil && b.isURLTest && b.cancelProbe != nil {
+		b.cancelProbe()
+	}
 }
 
 func (b *BoxInstance) resetUrlTestClients() {
@@ -522,7 +645,26 @@ func (b *BoxInstance) lifecycleTrace(stage string, format string, args ...any) {
 }
 
 func NewSingBoxInstance(config string, localTransport LocalDNSTransport) (b *BoxInstance, err error) {
-	return newSingBoxInstance(config, localTransport, true)
+	if !isBgProcess {
+		return newSingBoxInstance(config, localTransport, true)
+	}
+	lock, err := lockRuleCache(true)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := os.Stat(pendingRuleClear()); err == nil {
+		if err := purgeRemoteRules(); err != nil {
+			log.Printf("Deferred rule cache cleanup failed: %v", err)
+			intfNB4A.RuleSetUnavailable("")
+		}
+	}
+	b, err = newSingBoxInstance(config, localTransport, true)
+	if err != nil {
+		lock.Close()
+	} else {
+		b.ruleCacheLock = lock
+	}
+	return b, err
 }
 
 // NewTestSingBoxInstance 供 URL 测速等一次性实例使用：不注册 PlatformLogWriter。
@@ -569,7 +711,7 @@ func newSingBoxInstance(config string, localTransport LocalDNSTransport, platfor
 
 	// parse options
 	var options option.Options
-	err = options.UnmarshalJSONContext(ctx, []byte(config))
+	err = options.UnmarshalJSONContext(ctx, []byte(migrateLegacyTLS(config)))
 	if err != nil {
 		cancel()
 		if !platformLog {
@@ -584,7 +726,7 @@ func newSingBoxInstance(config string, localTransport LocalDNSTransport, platfor
 	// 全协议出站安全清洗：全面防范各协议特定字段冲突与非法参数（如 AnyTLS/Naive 不支持 TFO、
 	// Hysteria2 空密码 obfs、TUIC stream/relay 冲突、WireGuard detour/listen_port 冲突、Snell 缺失版本等），
 	// 无论上层配置或自定义 JSON 如何输入，彻底杜绝内核出站初始化阶段产生致命异常中断服务。
-	sanitizeOutbounds(options.Outbounds)
+	sanitizeOutboundsWithEndpoints(options.Outbounds, options.Endpoints)
 	sanitizeConfigOptions(&options)
 	if platformLog {
 		urltest.SetSniffOverrideEnabled(configHasSniffRule(&options))
@@ -592,6 +734,7 @@ func newSingBoxInstance(config string, localTransport LocalDNSTransport, platfor
 
 	// 官方内核不支持 fork 私有的 "geoip:xxx"/"geosite:xxx" 伪路径 local rule-set，
 	// 这里预处理：从 geoip.db/geosite.db 生成 .srs 缓存并改写为真实路径。
+	var managed []remoteRule
 	if options.Route != nil {
 		err = prepareLocalGeoRuleSets(options.Route.RuleSet)
 		if err != nil {
@@ -601,6 +744,13 @@ func newSingBoxInstance(config string, localTransport LocalDNSTransport, platfor
 			}
 			return nil, fmt.Errorf("prepare geo rule-sets: %v", err)
 		}
+		if platformLog {
+			managed, err = prepareManagedRules(options.Route.RuleSet)
+			if err != nil {
+				cancel()
+				return nil, fmt.Errorf("remote rule files: %w", err)
+			}
+		}
 		err = prepareRemoteRuleSets(options.Route.RuleSet)
 		if err != nil {
 			cancel()
@@ -609,6 +759,7 @@ func newSingBoxInstance(config string, localTransport LocalDNSTransport, platfor
 			}
 			return nil, fmt.Errorf("prepare remote rule-sets: %v", err)
 		}
+		prunePureIPRuleSetsFromDNSRules(&options)
 	}
 
 	// create box
@@ -692,10 +843,15 @@ func newSingBoxInstance(config string, localTransport LocalDNSTransport, platfor
 		diagnosticID:    diagnosticID,
 		diagnosticTag:   diagnosticTag,
 		isURLTest:       !platformLog,
+		rulesContext:    ctx,
+		remoteRules:     managed,
 		routeOptions:    savedRouteOptions,
 		dnsOptions:      savedDNSOptions,
 		ruleSetPaths:    savedRuleSetPaths,
 		inlineRuleSets:  savedInlineRuleSets,
+	}
+	if b.isURLTest {
+		b.probeCtx, b.cancelProbe = context.WithCancel(ctx)
 	}
 	b.urlTestTrace("create-box", "ok elapsed=%s", time.Since(createStarted))
 
@@ -750,6 +906,9 @@ func (b *BoxInstance) Start() (err error) {
 			b.lifecycleTrace("start", "success state=%s elapsed=%s", b.state, time.Since(started))
 			if !b.isURLTest {
 				go b.warmUpMainTunnel()
+				if len(b.remoteRules) > 0 {
+					go b.updateRemoteRules()
+				}
 			}
 		}
 	}()
@@ -776,6 +935,9 @@ func (b *BoxInstance) Close() (err error) {
 		b.urlTestTrace("box-close", "skip already-closed elapsed=%s", time.Since(started))
 		b.lifecycleTrace("close", "skip already-closed elapsed=%s", time.Since(started))
 		return nil
+	}
+	if b.ruleCacheLock != nil {
+		defer b.ruleCacheLock.Close()
 	}
 	previousState := b.state
 	b.state = boxStateClosing
@@ -814,12 +976,9 @@ func (b *BoxInstance) Close() (err error) {
 	}
 	if b.isURLTest {
 		now := time.Now().UnixMilli()
-		if now-lastUrlTestGc.Load() > 2000 {
-			lastUrlTestGc.Store(now)
-			go func() {
-				runtime.GC()
-				debug.FreeOSMemory()
-			}()
+		last := lastUrlTestGc.Load()
+		if now-last > 2000 && lastUrlTestGc.CompareAndSwap(last, now) {
+			ForceGc()
 		}
 	}
 	return err
@@ -899,13 +1058,27 @@ func (b *BoxInstance) QueryStats(tag, direct string) int64 {
 		return 0
 	}
 	resp, err := b.v2api.GetStats(context.Background(), &v2rayapi.GetStatsRequest{
-		Name:   fmt.Sprintf("outbound>>>%s>>>traffic>>>%s", tag, direct),
+		Name:   "outbound>>>" + tag + ">>>traffic>>>" + direct,
 		Reset_: true,
 	})
 	if err != nil || resp.Stat == nil {
 		return 0
 	}
 	return resp.Stat.Value
+}
+
+// QueryTrafficBatch uses the same tag delimiter as SetV2rayStats. Read only
+// the selected counters: GetStats resets each one. Return big-endian pairs of
+// 64-bit uplink and downlink deltas in the caller's order in a single JNI call.
+func (b *BoxInstance) QueryTrafficBatch(tags string) []byte {
+	result := make([]byte, 16*(strings.Count(tags, "\n")+1))
+	offset := 0
+	for tag := range strings.SplitSeq(tags, "\n") {
+		binary.BigEndian.PutUint64(result[offset*16:], uint64(b.QueryStats(tag, "uplink")))
+		binary.BigEndian.PutUint64(result[offset*16+8:], uint64(b.QueryStats(tag, "downlink")))
+		offset++
+	}
+	return result
 }
 
 func (b *BoxInstance) SelectOutbound(tag string) bool {
@@ -1314,19 +1487,20 @@ func (b *BoxInstance) CloseAllConnections() {
 	b.trafficManager.CloseAllConnections()
 }
 
-func (b *BoxInstance) ClearClosedConnections() {
+func (b *BoxInstance) ClearClosedConnections(keepTraffic bool) {
 	if b == nil || b.trafficManager == nil {
 		return
 	}
-	b.appTrafficMu.Lock()
-	b.collectAppTrafficDeltasLocked()
-	b.appTrafficMu.Unlock()
+	if keepTraffic {
+		b.SampleConnections(true, false)
+	}
 	b.trafficManager.Clear()
 }
 
 type appConnTrafficMark struct {
-	up   int64
-	down int64
+	up     int64
+	down   int64
+	sample uint64
 }
 
 type appTrafficKey struct {
@@ -1367,31 +1541,47 @@ func (b *BoxInstance) GetCoreMemoryBytes() int64 {
 	return int64(ms.HeapInuse + ms.StackInuse)
 }
 
-func (b *BoxInstance) GetActiveConnectionCount() int32 {
-	if b == nil || b.trafficManager == nil {
-		return 0
+// SampleConnections shares the active snapshot. A count-only request never
+// copies closed connections or allocates per-application accounting state.
+func (b *BoxInstance) SampleConnections(history, countActive bool) int32 {
+	if b == nil || b.trafficManager == nil || (!history && !countActive) {
+		return -1
+	}
+	if !history {
+		var count int32
+		for _, m := range b.trafficManager.Connections() {
+			if m != nil && m.OutboundType != constant.TypeDNS {
+				count++
+			}
+		}
+		return count
 	}
 	b.appTrafficMu.Lock()
-	b.collectAppTrafficDeltasLocked()
-	b.appTrafficMu.Unlock()
-
-	var count int32
-	for _, m := range b.trafficManager.Connections() {
-		if m == nil || m.OutboundType == constant.TypeDNS {
-			continue
-		}
-		count++
-	}
-	return count
+	defer b.appTrafficMu.Unlock()
+	return b.sampleAppTrafficLocked(b.trafficManager.Connections(), b.trafficManager.ClosedConnections(), countActive)
 }
 
-func (b *BoxInstance) collectAppTrafficDeltasLocked() {
+// SampleTrafficReport collects both reports from one snapshot. The periodic
+// sampler only needs app totals and does not do host or rule lookups.
+func (b *BoxInstance) SampleTrafficReport() {
 	if b == nil || b.trafficManager == nil {
 		return
 	}
+	b.toolboxTrafficMu.Lock()
+	defer b.toolboxTrafficMu.Unlock()
+	b.appTrafficMu.Lock()
+	defer b.appTrafficMu.Unlock()
 	conns := b.trafficManager.Connections()
-	closedConns := b.trafficManager.ClosedConnections()
+	closed := b.trafficManager.ClosedConnections()
+	b.sampleAppTrafficLocked(conns, closed, false)
+	b.collectToolboxTrafficDeltasLocked(time.Now(), conns, closed)
+}
 
+func (b *BoxInstance) sampleAppTrafficLocked(conns, closedConns []*trafficcontrol.TrackerMetadata, countActive bool) int32 {
+	var count int32 = -1
+	if countActive {
+		count = 0
+	}
 	if b.appConnSeen == nil {
 		b.appConnSeen = make(map[uuid.UUID]appConnTrafficMark)
 	}
@@ -1399,16 +1589,19 @@ func (b *BoxInstance) collectAppTrafficDeltasLocked() {
 		b.appPending = make(map[appTrafficKey]*appTrafficDeltaItem)
 	}
 
-	seenNow := make(map[uuid.UUID]struct{}, len(conns)+len(closedConns))
+	// The two snapshots may overlap if a connection closed during the read.
+	// Mark the existing entry instead of allocating a second UUID map per tick.
+	b.appSample++
+	previousSize := len(b.appConnSeen)
 
 	processConn := func(m *trafficcontrol.TrackerMetadata) {
 		if m == nil || m.OutboundType == constant.TypeDNS {
 			return
 		}
-		if _, dup := seenNow[m.ID]; dup {
+		prev := b.appConnSeen[m.ID]
+		if prev.sample == b.appSample {
 			return
 		}
-		seenNow[m.ID] = struct{}{}
 
 		var up, down int64
 		if m.Upload != nil {
@@ -1417,8 +1610,7 @@ func (b *BoxInstance) collectAppTrafficDeltasLocked() {
 		if m.Download != nil {
 			down = m.Download.Load()
 		}
-		prev := b.appConnSeen[m.ID]
-		b.appConnSeen[m.ID] = appConnTrafficMark{up: up, down: down}
+		b.appConnSeen[m.ID] = appConnTrafficMark{up: up, down: down, sample: b.appSample}
 
 		dUp := up - prev.up
 		dDown := down - prev.down
@@ -1475,25 +1667,40 @@ func (b *BoxInstance) collectAppTrafficDeltasLocked() {
 	}
 
 	for _, m := range conns {
+		if countActive && m != nil && m.OutboundType != constant.TypeDNS {
+			count++
+		}
 		processConn(m)
 	}
 	for _, m := range closedConns {
 		processConn(m)
 	}
 
-	for id := range b.appConnSeen {
-		if _, ok := seenNow[id]; !ok {
+	for id, mark := range b.appConnSeen {
+		if mark.sample != b.appSample {
 			delete(b.appConnSeen, id)
 		}
 	}
+	if previousSize > 2048 && len(b.appConnSeen) < previousSize/4 {
+		compact := make(map[uuid.UUID]appConnTrafficMark, len(b.appConnSeen))
+		for id, mark := range b.appConnSeen {
+			compact[id] = mark
+		}
+		b.appConnSeen = compact
+	}
+	return count
 }
 
-func (b *BoxInstance) DrainAppTrafficDeltaJSON() string {
+// A periodic drain immediately follows SampleConnections. On-demand reads
+// and the final flush must still collect any outstanding bytes first.
+func (b *BoxInstance) DrainAppTrafficDeltaJSON(refresh bool) string {
 	if b == nil || b.trafficManager == nil {
 		return ""
 	}
+	if refresh {
+		b.SampleConnections(true, false)
+	}
 	b.appTrafficMu.Lock()
-	b.collectAppTrafficDeltasLocked()
 	if len(b.appPending) == 0 {
 		b.appTrafficMu.Unlock()
 		return ""
@@ -1504,7 +1711,7 @@ func (b *BoxInstance) DrainAppTrafficDeltaJSON() string {
 			items = append(items, *item)
 		}
 	}
-	b.appPending = make(map[appTrafficKey]*appTrafficDeltaItem)
+	clear(b.appPending)
 	b.appTrafficMu.Unlock()
 
 	if len(items) == 0 {
@@ -1599,13 +1806,17 @@ func UrlTest(i *BoxInstance, link string, timeout int32) (latency int32, err err
 			latency, err = urlTestDirect(fbClient, fallback)
 		}
 	} else {
-		latency, err = urlTest(i, link, primaryTimeout)
-		if err != nil {
+		ctx := i.probeCtx
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		latency, err = urlTest(ctx, i, link, primaryTimeout)
+		if err != nil && ctx.Err() == nil {
 			primaryErr := err
 			fallback := getFallbackLink(link)
 			boxPlatformLogWriter.WriteMessage(sblog.LevelDebug, fmt.Sprintf("box.UrlTest primary failed: %v, trying fallback: %s", err, fallback))
 			var fbErr error
-			latency, fbErr = urlTest(i, fallback, fallbackTimeout)
+			latency, fbErr = urlTest(ctx, i, fallback, fallbackTimeout)
 			if fbErr != nil {
 				err = primaryErr
 			} else {
@@ -1646,8 +1857,8 @@ func newUrlTestTransportAndClient(outbound adapter.Outbound, hostname string) (*
 	return transport, client
 }
 
-func doUrlTestProbe(client *http.Client, link string, timeoutMs int32) (int32, bool, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutMs)*time.Millisecond)
+func doUrlTestProbe(parent context.Context, client *http.Client, link string, timeoutMs int32) (int32, bool, error) {
+	ctx, cancel := context.WithTimeout(parent, time.Duration(timeoutMs)*time.Millisecond)
 	defer cancel()
 
 	var connReused atomic.Bool
@@ -1687,7 +1898,10 @@ func doUrlTestProbe(client *http.Client, link string, timeoutMs int32) (int32, b
 // 阶段一（预热）：通过 outbound 建立代理隧道并完成目标端 HTTP 握手，将保活长连接推入连接池；
 // 阶段二（测量）：复用连接池中已就绪的长连接发送探测，测得纯 1-RTT 网络往返时延（~150-250ms）；
 // 对于主代理实例，保留短时保活连接池，同节点手动重测可直接 1-RTT 秒出结果。
-func urlTest(instance *BoxInstance, link string, timeout int32) (int32, error) {
+func urlTest(ctx context.Context, instance *BoxInstance, link string, timeout int32) (int32, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
 	outbound := instance.Outbound().Default()
 	if outbound == nil {
 		return 0, E.New("no default outbound")
@@ -1724,7 +1938,7 @@ func urlTest(instance *BoxInstance, link string, timeout int32) (int32, error) {
 		instance.urlTestMu.Unlock()
 
 		if hitClient != nil {
-			lat, reused, err := doUrlTestProbe(hitClient.client, link, reqTimeout)
+			lat, reused, err := doUrlTestProbe(ctx, hitClient.client, link, reqTimeout)
 			if err == nil {
 				instance.urlTestMu.Lock()
 				if instance.urlTestGen.Load() == gen && instance.urlTestClients[hostKey] == hitClient {
@@ -1735,7 +1949,7 @@ func urlTest(instance *BoxInstance, link string, timeout int32) (int32, error) {
 					return lat, nil
 				}
 				// 空闲连接已失效并刚刚重建了新连接，再补发一次纯 1-RTT 测量
-				lat2, _, err2 := doUrlTestProbe(hitClient.client, link, reqTimeout)
+				lat2, _, err2 := doUrlTestProbe(ctx, hitClient.client, link, reqTimeout)
 				if err2 == nil {
 					return lat2, nil
 				}
@@ -1755,13 +1969,13 @@ func urlTest(instance *BoxInstance, link string, timeout int32) (int32, error) {
 		defer transport.CloseIdleConnections()
 	}
 
-	pass1Ms, _, err := doUrlTestProbe(client, link, reqTimeout)
+	pass1Ms, _, err := doUrlTestProbe(ctx, client, link, reqTimeout)
 	if err != nil {
 		transport.CloseIdleConnections()
 		return 0, err
 	}
 
-	pass2Ms, _, err2 := doUrlTestProbe(client, link, reqTimeout)
+	pass2Ms, _, err2 := doUrlTestProbe(ctx, client, link, reqTimeout)
 	if !instance.isURLTest {
 		instance.urlTestMu.Lock()
 		stored := false

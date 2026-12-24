@@ -54,11 +54,32 @@ class LiveSeries(val capacity: Int, val fields: Int) {
     }
 }
 
+/** Keep speed peaks and the first zero after traffic stops, even without a chart reader. */
+internal class ChartSampling {
+    @Volatile private var lastRead = -2_000L
+    private var lastSample = -15_000L
+    private var wasActive = false
+
+    fun onRead(now: Long) {
+        lastRead = now
+    }
+
+    @Synchronized
+    fun shouldSample(now: Long, active: Boolean, foreground: Boolean): Boolean {
+        val idleInterval = if (foreground) 2_000L else 15_000L
+        val take = active || wasActive || now - lastRead < 2_000L || now - lastSample >= idleInterval
+        wasActive = active
+        if (take) lastSample = now
+        return take
+    }
+}
+
 /**
  * Keeps the last [CAPACITY] ticks of speed and core process metrics inside the :bg service process,
  * so opening the chart shows history immediately without requiring Clash API.
  */
 object LiveStatsRecorder {
+    internal val sampling = ChartSampling()
 
     const val CAPACITY = 600
 
@@ -87,7 +108,7 @@ object LiveStatsRecorder {
 
     /** Record one tick of the running core; rates are in bytes/sec. */
     @Synchronized
-    fun record(proxyDown: Long, proxyUp: Long, directDown: Long, directUp: Long, box: BoxInstance?) {
+    fun record(proxyDown: Long, proxyUp: Long, directDown: Long, directUp: Long, box: BoxInstance?, activeConns: Int) {
         val now = SystemClock.elapsedRealtime()
         val cpuMs = Process.getElapsedCpuTime()
         val wall = now - lastTick
@@ -98,7 +119,6 @@ object LiveStatsRecorder {
         if (gap) return
 
         val memBytes = box?.let { runCatching { it.getCoreMemoryBytes() }.getOrNull() } ?: 0L
-        val activeConns = box?.let { runCatching { it.getActiveConnectionCount() }.getOrNull() } ?: -1
 
         point[LiveStatsBatch.PROXY_DOWN] = proxyDown.toFloat()
         point[LiveStatsBatch.PROXY_UP] = proxyUp.toFloat()
@@ -192,6 +212,7 @@ object LiveStatsRecorder {
     @Synchronized
     fun batch(session: Long, after: Long): LiveStatsBatch {
         val now = SystemClock.elapsedRealtime()
+        sampling.onRead(now)
         settleRestart(now)
         pruneMarkers(now)
         val since = if (session == this.session) after else 0L

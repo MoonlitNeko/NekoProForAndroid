@@ -670,6 +670,9 @@ data class ProxyEntity(
         @Query("DELETE FROM proxy_entities WHERE id IN (:proxyId)")
         fun deleteById(proxyId: Long): Int
 
+        @Query("DELETE FROM proxy_entities WHERE id = :proxyId AND groupId = :groupId AND status IN (2, 3)")
+        fun deleteIfStillFailed(proxyId: Long, groupId: Long): Int
+
         @Query("DELETE FROM proxy_entities WHERE groupId = :groupId")
         fun deleteByGroup(groupId: Long)
 
@@ -688,8 +691,14 @@ data class ProxyEntity(
         @Update
         fun updateProxy(proxies: List<ProxyEntity>): Int
 
+        @Query("SELECT id FROM proxy_entities WHERE status IN (2, 3)")
+        fun failedTestIds(): List<Long>
+
         @Query("UPDATE proxy_entities SET status = :status, ping = :ping, error = :error WHERE id = :proxyId")
         fun updatePingResult(proxyId: Long, status: Int, ping: Int, error: String?): Int
+
+        @Query("UPDATE proxy_entities SET userOrder = :position WHERE id = :proxyId AND groupId = :groupId")
+        fun updateUserOrder(groupId: Long, proxyId: Long, position: Long)
 
         @Query("UPDATE proxy_entities SET rx = :rx, tx = :tx WHERE id = :proxyId")
         fun updateTraffic(proxyId: Long, rx: Long, tx: Long): Int

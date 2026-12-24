@@ -59,6 +59,7 @@ object Key {
     const val ALLOW_ACCESS = "allowAccess"
     const val SPEED_INTERVAL = "speedInterval"
     const val SHOW_DIRECT_SPEED = "showDirectSpeed"
+    const val COLLAPSE_TILE_PANEL = "collapseTilePanel"
     const val SHOW_LANDING_IP = "showLandingIp"
 
     const val HTTP_PROXY_BYPASS = "httpProxyBypass"
@@ -126,6 +127,8 @@ object Key {
 
     const val TUN_IMPLEMENTATION = "tunImplementation"
     const val PROFILE_TRAFFIC_STATISTICS = "profileTrafficStatistics"
+    const val TRAFFIC_HISTORY = "trafficHistoryEnabled"
+    const val ACTIVE_CONNECTION_STATS = "activeConnectionStatsEnabled"
 
     const val PROFILE_DIRTY = "profileDirty"
     const val PROFILE_ID = "profileId"
@@ -221,6 +224,7 @@ object Key {
     const val DEFAULT_SUBSCRIPTION_USER_AGENT = "defaultSubscriptionUserAgent"
     const val SUBSCRIPTION_SEND_HWID_HEADERS = "subscriptionSendHwidHeaders"
     const val SUBSCRIPTION_UPDATE_CONNECTION_MODE = "subscriptionUpdateConnectionMode"
+    const val UPDATE_SUBSCRIPTIONS_ON_LAUNCH = "updateSubscriptionsOnLaunch"
     const val SUBSCRIPTION_AUTO_UPDATE = "subscriptionAutoUpdate"
     const val SUBSCRIPTION_AUTO_UPDATE_DELAY = "subscriptionAutoUpdateDelay"
     const val SUBSCRIPTION_FILTER_MODE = "subscriptionFilterMode"
@@ -290,13 +294,13 @@ object Action {
     const val RESTART = "io.nekohasekai.sagernet.RESTART"
 
     // const val SWITCH_WAKE_LOCK = "io.nekohasekai.sagernet.SWITCH_WAKELOCK"
-    const val RESET_UPSTREAM_CONNECTIONS = "com.nekomax.app.RESET_UPSTREAM_CONNECTIONS"
-    const val SWITCH_PERFORMANCE_MODE = "com.nekomax.app.SWITCH_PERFORMANCE_MODE"
+    const val RESET_UPSTREAM_CONNECTIONS = "com.nekomax.app.preview.RESET_UPSTREAM_CONNECTIONS"
+    const val SWITCH_PERFORMANCE_MODE = "com.nekomax.app.preview.SWITCH_PERFORMANCE_MODE"
     const val SWITCH_NEXT = "io.nekohasekai.sagernet.SWITCH_NEXT"
     const val SWITCH_PREVIOUS = "io.nekohasekai.sagernet.SWITCH_PREVIOUS"
     const val SWITCH_PROFILE = "io.nekohasekai.sagernet.SWITCH_PROFILE"
     const val REFRESH_NOTIFICATION = "io.nekohasekai.sagernet.REFRESH_NOTIFICATION"
-    const val REFRESH_SMART_AUTO_STOP = "com.nekomax.app.REFRESH_SMART_AUTO_STOP"
-    const val SMART_RESUME = "com.nekomax.app.SMART_RESUME"
+    const val REFRESH_SMART_AUTO_STOP = "com.nekomax.app.preview.REFRESH_SMART_AUTO_STOP"
+    const val SMART_RESUME = "com.nekomax.app.preview.SMART_RESUME"
     const val EXTRA_PROFILE_ID = "profile_id"
 }

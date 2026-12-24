@@ -45,6 +45,7 @@ import io.nekohasekai.sagernet.ktx.isIpAddressV6
 import io.nekohasekai.sagernet.ktx.unwrapIPV6Host
 import io.nekohasekai.sagernet.ktx.mkPort
 import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
+import io.nekohasekai.sagernet.utils.LandingProbeSocketFactory
 import io.nekohasekai.sagernet.utils.NetworkIPv6Detector
 import io.nekohasekai.sagernet.utils.PackageCache
 import libcore.Libcore
@@ -61,6 +62,7 @@ import moe.matsuri.nb4a.utils.Util
 import moe.matsuri.nb4a.utils.listByLineOrComma
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import io.nekohasekai.sagernet.route.RouteRuleEditor
+import io.nekohasekai.sagernet.route.RuleSets
 import java.util.UUID
 
 private class EmptyUnselectedBalancerException(val balancerName: String) : RuntimeException()
@@ -107,6 +109,39 @@ internal val LANDING_IP_PROBE_DOMAINS: List<String> = listOf(
     "api.ip.sb",
     "ident.me",
 )
+
+// A shared mixed listener cannot identify Android packages reliably. Match
+// both the inbound and the probe source. A pure VPN can match our app UID
+// through its package. Never create a domain-only fallback.
+internal class LandingProbeScope private constructor(
+    val inbound: List<String>,
+    val sources: List<String>?,
+    val packages: List<String>?,
+) {
+    companion object {
+        fun create(mixed: Boolean, vpnPackage: String?): LandingProbeScope? = when {
+            mixed -> LandingProbeScope(listOf(TAG_MIXED), listOf(LandingProbeSocketFactory.SOURCE + "/32"), null)
+            !vpnPackage.isNullOrBlank() -> LandingProbeScope(listOf("tun-in"), null, listOf(vpnPackage))
+            else -> null
+        }
+    }
+
+    fun routeRule(target: String) = Rule_DefaultOptions().apply {
+        inbound = this@LandingProbeScope.inbound
+        source_ip_cidr = sources
+        package_name = packages
+        domain = LANDING_IP_PROBE_DOMAINS + "cloudflare.com"
+        outbound = target
+    }
+
+    fun dnsRule() = DNSRule_DefaultOptions().apply {
+        inbound = this@LandingProbeScope.inbound
+        source_ip_cidr = sources
+        package_name = packages
+        domain = LANDING_IP_PROBE_DOMAINS
+        server = "dns-remote"
+    }
+}
 
 internal fun syncRuleSetDownloadDetours(
     ruleSets: List<RuleSet>?,
@@ -343,6 +378,8 @@ internal fun buildAutoSelectOutbound(
     tolerance = balancer.calculateToleranceMs().coerceIn(0L, 65535L).toInt()
     interrupt_exist_connections = balancer.interruptOnSwitch
     learn_from_connections = balancer.learnFromConnections
+    site_memory = balancer.siteMemory
+    site_memory_minutes = balancer.siteMemoryMinutes.coerceIn(1, 1440)
     if (balancer.isFallbackMode()) {
         fallback_auto_revert = balancer.fallbackAutoRevert
         fallback_max_fails = balancer.fallbackMaxFails.coerceIn(1, 20)
@@ -566,8 +603,14 @@ internal class ChainGraphContext(
             } else {
                 BalancerMemberResolver.sortForColdStart(resolvedResult.members)
             }
-            if (memberEntities.isEmpty() && !forExport) {
-                if (isMainChain || (mainProfileId > 0L && entity.id == mainProfileId)) {
+            if (memberEntities.isEmpty() && (!forExport || resolvedResult.excludedCount > 0 || resolvedResult.filteredByInclusion)) {
+                if (forExport || isMainChain || (mainProfileId > 0L && entity.id == mainProfileId)) {
+                    if (resolvedResult.excludedCount > 0) {
+                        throw IllegalStateException(app.getString(R.string.balancer_exclusions_empty))
+                    }
+                    if (resolvedResult.filteredByInclusion) {
+                        throw IllegalStateException(app.getString(R.string.node_filter_no_matches))
+                    }
                     throw IllegalStateException("策略组「${entity.displayName()}」未匹配到任何可用节点，请检查筛选条件")
                 }
                 throw EmptyUnselectedBalancerException(entity.displayName())
@@ -903,9 +946,11 @@ internal class ChainGraphContext(
                         tlsOptions.forEach { (k, v) ->
                             if (k is String) mergedTls[k] = v
                         }
-                        mergedTls["fragment"] = true
-                        mergedTls["record_fragment"] = true
-                        mergedTls["fragment_fallback_delay"] = delay
+                        // Beta 2 accepts one method. Preserve explicit per-node TLS options.
+                        if ("fragment" !in mergedTls && "record_fragment" !in mergedTls) {
+                            mergedTls["fragment"] = "segment"
+                            mergedTls.putIfAbsent("fragment_fallback_delay", delay)
+                        }
                         currentOutbound._hack_config_map["tls"] = mergedTls
                     }
                 }
@@ -1102,6 +1147,14 @@ private fun mergeRootConfig(dst: MutableMap<String, Any?>, json: String) {
     merge(appended)
 }
 
+internal fun extractOutboundReferenceTag(value: Any?): String? {
+    return when (value) {
+        is String -> value.trim().takeIf { it.isNotEmpty() }
+        is Map<*, *> -> (value["tag"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+        else -> null
+    }
+}
+
 internal fun finalizeRootConfig(
     options: MyOptions,
     globalCustomConfig: String = "",
@@ -1110,7 +1163,7 @@ internal fun finalizeRootConfig(
     val generatedEndpoints = options.outbounds.orEmpty().filter { it.isGeneratedEndpoint() }
     generatedEndpoints
         .filterIsInstance<Endpoint_WireGuardOptions>()
-        .filter { endpoint -> endpoint.asMap()["detour"]?.toString().isNullOrBlank() }
+        .filter { endpoint -> extractOutboundReferenceTag(endpoint.asMap()["detour"]) == null }
         .forEach { endpoint -> endpoint.detourTo(TAG_DIRECT) }
     options.endpoints = options.endpoints.orEmpty() + generatedEndpoints.map { it as Endpoint }
     options.outbounds = options.outbounds.orEmpty().filterNot { it.isGeneratedEndpoint() }
@@ -1150,9 +1203,29 @@ class ConfigBuildResult(
     data class AmneziaWGAdapter(val config: String, val password: String, val prepare: Boolean)
 }
 
-private fun sanitizeDnsEntry(value: String): String {
+internal fun sanitizeDnsEntry(value: String): String {
     return value.filterNot { it.isISOControl() }.trim()
 }
+
+internal fun directResolverAddress(directDNS: List<String>, ipv6Mode: Int, forExport: Boolean): String {
+    val rawDirectAddress = directDNS.firstOrNull()?.takeIf { it.isNotBlank() } ?: "https://223.5.5.5/dns-query"
+    return if (ipv6Mode == IPv6Mode.ONLY && !forExport && rawDirectAddress.trim() == "https://223.5.5.5/dns-query") {
+        val netCaps = runCatching { NetworkIPv6Detector.inspectDefaultPhysicalNetwork() }.getOrNull()
+        if (netCaps != null && netCaps.hasPublicIPv6 && !netCaps.hasIPv4) {
+            "https://[2400:3200::1]/dns-query"
+        } else {
+            rawDirectAddress
+        }
+    } else {
+        rawDirectAddress
+    }
+}
+
+internal fun configuredDirectDns(): List<String> = DataStore.directDns.lineSequence()
+    .map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toList()
+
+internal fun configuredDnsHosts(): Map<String, List<String>> =
+    BUILTIN_DNS_BOOTSTRAP_HOSTS + parseDnsHosts(DataStore.dnsHosts)
 
 private fun parseDnsHosts(value: String): Map<String, List<String>> {
     val hosts = linkedMapOf<String, MutableList<String>>()
@@ -1259,14 +1332,8 @@ fun buildConfig(
     val bind = if (!forTest && DataStore.allowAccess) "0.0.0.0" else LOCALHOST
     val remoteDns = DataStore.remoteDns.split("\n")
         .mapNotNull { dns -> dns.trim().takeIf { it.isNotBlank() && !it.startsWith("#") } }
-    val directDNS = DataStore.directDns.split("\n")
-        .mapNotNull { dns -> dns.trim().takeIf { it.isNotBlank() && !it.startsWith("#") } }
-    val dnsHosts by lazy {
-        val merged = linkedMapOf<String, List<String>>()
-        merged.putAll(BUILTIN_DNS_BOOTSTRAP_HOSTS)
-        merged.putAll(parseDnsHosts(DataStore.dnsHosts))
-        merged
-    }
+    val directDNS = configuredDirectDns()
+    val dnsHosts by lazy { configuredDnsHosts() }
     val enableDnsRouting = DataStore.enableDnsRouting
     val useFakeDns = shouldUseFakeDns(
         enableFakeDns = DataStore.enableFakeDns,
@@ -1826,7 +1893,6 @@ fun buildConfig(
             }
         }
 
-        val earlyRejectUserRules = mutableListOf<SingBoxOptions.Rule>()
         val invalidRuleNames = linkedSetOf<String>()
         val userRulesStartIndex = route.rules.size
 
@@ -1891,7 +1957,7 @@ fun buildConfig(
                 // 存储ruleset标签和类型信息: Pair(tag, isIPRuleset)
                 val rulesetTags = mutableListOf<Pair<String, Boolean>>()
                 if (rule.ruleset.isNotBlank()) {
-                    val rulesetUrls = rule.ruleset.listByLineOrComma()
+                    val rulesetUrls = RuleSets.entries(rule.ruleset)
                     rulesetUrls.forEach { origUrl ->
                         val (url, isIPRuleset, preferredTag) = io.nekohasekai.sagernet.route.RuleSetCatalog.resolveEntry(origUrl)
                         val tag = generateRemoteRuleSet(url, ruleSets, DataStore.rulesUpdateInterval, preferredTag)
@@ -2166,14 +2232,10 @@ fun buildConfig(
                     if (!fallbackRule.checkEmpty()) generatedSubRules.add(fallbackRule)
                 }
 
-                val targetRuleBucket: MutableList<SingBoxOptions.Rule> = if (!isSmartRouting && routingAction == "reject") {
-                    earlyRejectUserRules
-                } else {
-                    route.rules
-                }
+                // 按用户排列顺序追加整条规则，包括屏蔽和反选条件。
                 val invertedGroup = RouteRuleEditor.invertedGroup(generatedSubRules)
                 if (invertedGroup != null) {
-                    targetRuleBucket.add(invertedGroup)
+                    route.rules.add(invertedGroup)
                     route.rule_set.addAll(ruleSets)
                     continue
                 }
@@ -2192,7 +2254,7 @@ fun buildConfig(
                                 subRule.domain?.isNotEmpty() == true ||
                                 subRule.domain_suffix?.isNotEmpty() == true
                             if (hasSelectors) {
-                                targetRuleBucket.add(Rule_DefaultOptions().apply {
+                                route.rules.add(Rule_DefaultOptions().apply {
                                     package_name = subRule.package_name
                                     user_id = subRule.user_id
                                     rule_set = subRule.rule_set
@@ -2204,7 +2266,7 @@ fun buildConfig(
                                 }.excludeAwgTransport(chainCtx.awgMappingTags))
                             }
                         }
-                        targetRuleBucket.add(subRule)
+                        route.rules.add(subRule)
                         route.rule_set.addAll(ruleSets)
                         Logs.d("[ConfigBuilder] Route rule '${rule.displayName()}' condition added -> ${subRule.outbound ?: subRule.action}")
                     }
@@ -2215,6 +2277,11 @@ fun buildConfig(
         // 对 rule_set tag 去重
         if (route.rule_set != null) {
             route.rule_set = route.rule_set.distinctBy { it.tag }
+            // Only OwnBox-generated runtime entries use the shared, validated file.
+            // Exported JSON and user-supplied JSON keep standard sing-box semantics.
+            if (!forExport && !forTest) route.rule_set.forEach { set ->
+                if (set.type == "remote") set.initial_path = Libcore.remoteRulePath(set.tag, set.url)
+            }
         }
 
         val directOutboundStrategy = when {
@@ -2275,17 +2342,7 @@ fun buildConfig(
             detour = TAG_DIRECT
         })
 
-        val rawDirectAddress = directDNS.firstOrNull()?.takeIf { it.isNotBlank() } ?: "https://223.5.5.5/dns-query"
-        val directAddress = if (ipv6Mode == IPv6Mode.ONLY && !forExport && rawDirectAddress.trim() == "https://223.5.5.5/dns-query") {
-            val netCaps = runCatching { NetworkIPv6Detector.inspectDefaultPhysicalNetwork() }.getOrNull()
-            if (netCaps != null && netCaps.hasPublicIPv6 && !netCaps.hasIPv4) {
-                "https://[2400:3200::1]/dns-query"
-            } else {
-                rawDirectAddress
-            }
-        } else {
-            rawDirectAddress
-        }
+        val directAddress = directResolverAddress(directDNS, ipv6Mode, forExport)
         val normalizedDirect = normalizeDnsAddress(directAddress)
         dns.servers.add(
             buildDnsServer(
@@ -2415,27 +2472,24 @@ fun buildConfig(
             })
             dns.rules = testRules
         } else {
-            // Google Play 商店与核心海外服务防误杀 DNS 专线规则：
-            // 使用后缀匹配（覆盖 services.googleapis.cn / dl.google.com 等下载域名），
-            // 并插入在首条 dns-direct 用户规则之前，防止被 geosite:cn 提前劫持至国内 DNS
-            val googlePlayDnsRule = DNSRule_DefaultOptions().apply {
-                domain_suffix = GOOGLE_PLAY_DOMAIN_SUFFIXES
-                server = "dns-remote"
-            }
-            val landingProbeDnsRule = DNSRule_DefaultOptions().apply {
-                domain = LANDING_IP_PROBE_DOMAINS
-                server = "dns-remote"
+            val landingProbe = LandingProbeScope.create(
+                mixed = !DataStore.mixedInboundDisabled,
+                vpnPackage = if (isVPN && SagerNet.isInitialized()) SagerNet.application.packageName else null,
+            )
+            // 自定义模式下由用户规则和 DNS 设置决定 Google 域名的解析路径。
+            val protectedDnsRules = buildList {
+                if (isSmartRouting || DataStore.globalMode) {
+                    add(DNSRule_DefaultOptions().apply {
+                        domain_suffix = GOOGLE_PLAY_DOMAIN_SUFFIXES
+                        server = "dns-remote"
+                    })
+                }
+                landingProbe?.let { add(it.dnsRule()) }
             }
             val firstDirectDnsIdx = dns.rules.indexOfFirst {
                 it is DNSRule_DefaultOptions && it.server == "dns-direct"
             }
-            if (firstDirectDnsIdx >= 0) {
-                dns.rules.add(firstDirectDnsIdx, googlePlayDnsRule)
-                dns.rules.add(firstDirectDnsIdx + 1, landingProbeDnsRule)
-            } else {
-                dns.rules.add(googlePlayDnsRule)
-                dns.rules.add(landingProbeDnsRule)
-            }
+            dns.rules.addAll(if (firstDirectDnsIdx >= 0) firstDirectDnsIdx else dns.rules.size, protectedDnsRules)
 
             // 所属国家/地区核心应用与常用域名后缀静态直连保底名单（仅在智能分流模式下附加，避免覆盖自定义路由）
             val domesticCoreDomainSuffixes = io.nekohasekai.sagernet.route.SmartRouteRules.domesticCoreDomainSuffixes(DataStore.smartRouteCountry)
@@ -2558,36 +2612,11 @@ fun buildConfig(
                 })
             }
 
-            // 6.5 内置落地 IP 与风险检测域名强制走主代理出站（同时覆盖纯 TUN 与混合入站模式），
-            // 避免在绕过大陆或智能分流模式下误命中直连而瞬间测出国内真实出口 IP
-            topRouteRules.add(Rule_DefaultOptions().apply {
-                domain = LANDING_IP_PROBE_DOMAINS
-                outbound = mainProxyTag
-            })
-            if (!DataStore.mixedInboundDisabled) {
-                topRouteRules.add(Rule_DefaultOptions().apply {
-                    inbound = listOf(TAG_MIXED)
-                    domain = listOf("cloudflare.com")
-                    outbound = mainProxyTag
-                })
-            } else if (isVPN && SagerNet.isInitialized()) {
-                val selfPkg = SagerNet.application.packageName
-                if (selfPkg.isNotBlank()) {
-                    topRouteRules.add(Rule_DefaultOptions().apply {
-                        package_name = listOf(selfPkg)
-                        domain = listOf("cloudflare.com")
-                        outbound = mainProxyTag
-                    })
-                }
-            }
+            // 7. 仅应用内检测使用主出站，普通应用访问同一站点仍遵循分流规则。
+            landingProbe?.let { topRouteRules.add(it.routeRule(mainProxyTag)) }
 
-            // 7. 用户自定义屏蔽 (reject) 规则优先于保底规则
-            if (earlyRejectUserRules.isNotEmpty()) {
-                topRouteRules.addAll(earlyRejectUserRules)
-            }
-
-            // 8. Google Play 防误杀专线保护：置于用户第一条直连/绕过规则之前（避免覆盖用户自定义节点分流，同时防止被 geosite:cn 截断）
-            if (!DataStore.globalMode) {
+            // 8. 仅智能分流内置 Play 保护。自定义路由中的商店和推送预设与普通规则同序匹配。
+            if (isSmartRouting) {
                 val googlePlayRouteRules = buildList {
                     add(Rule_DefaultOptions().apply {
                         domain_suffix = GOOGLE_PLAY_DOMAIN_SUFFIXES
@@ -2988,19 +3017,19 @@ fun buildConfig(
                 .mapNotNull { it as? Map<*, *> }
             (endpointNodes + outboundNodes).forEach { node ->
                 val source = node["tag"]?.toString() ?: "<untagged>"
-                node["detour"]?.toString()?.takeIf { it.isNotBlank() }?.let {
+                extractOutboundReferenceTag(node["detour"])?.let {
                     add("$source->$it")
                 }
-                if (node["type"] == "selector") {
+                if (node["type"] in setOf("selector", "urltest", "loadbalance", "autoselect")) {
                     (node["outbounds"] as? List<*>)?.forEach { target ->
-                        target?.toString()?.takeIf { it.isNotBlank() }?.let {
+                        extractOutboundReferenceTag(target)?.let {
                             add("$source=>$it")
                         }
                     }
                 }
             }
             val route = configMap["route"] as? Map<*, *>
-            route?.get("final")?.toString()?.takeIf { it.isNotBlank() }?.let {
+            extractOutboundReferenceTag(route?.get("final"))?.let {
                 add("route.final->$it")
             }
         }

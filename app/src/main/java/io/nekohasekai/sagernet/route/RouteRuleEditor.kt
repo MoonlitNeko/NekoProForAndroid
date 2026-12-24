@@ -7,12 +7,11 @@ import moe.matsuri.nb4a.utils.listByLineOrComma
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.InetAddress
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** Advanced fields stay in the existing config column and Parcel, without changing legacy rows. */
 object RouteRuleEditor {
     val lists = setOf("domain", "domain_suffix", "domain_keyword", "domain_regex", "inbound", "sniffer", "network_type")
-    val booleans = setOf("ip_is_private", "source_ip_is_private", "invert", "no_drop", "network_is_expensive")
+    val booleans = setOf("ip_is_private", "source_ip_is_private", "invert", "no_drop", "network_is_expensive", "route_only")
     val scalars = setOf("action", "method", "strategy", "ip_version", "override_address", "override_port")
     val fields = lists + booleans + scalars
     val actions = setOf("route", "route-options", "reject", "hijack-dns", "sniff", "resolve")
@@ -93,22 +92,17 @@ object RouteRuleEditor {
         check("port", rule.port.listByLineOrComma(), ::portOrRange)
         check("source_port", rule.sourcePort.listByLineOrComma(), ::portOrRange)
         check("network", rule.network.listByLineOrComma()) { it in setOf("tcp", "udp", "icmp") }
-        val protocols = setOf("tls", "http", "quic", "dns", "stun", "bittorrent", "dtls", "ssh", "rdp", "ntp")
+        val protocols = setOf("tls", "http", "quic", "dns", "stun", "wireguard", "tailscale-disco", "bittorrent", "dtls", "ssh", "rdp", "ntp")
         check("protocol", rule.protocol.listByLineOrComma()) { it in protocols }
         check("sniffer", values(obj, "sniffer")) { it in protocols }
         check("package_name", rule.packages.toList()) { it.matches(Regex("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)*")) }
         val catalog = RuleSetCatalog.current()
-        check("rule_set", rule.ruleset.listByLineOrComma()) { entry ->
+        check("rule_set", RuleSets.entries(rule.ruleset)) { entry ->
             val trimmed = entry.trim()
             when {
                 isValidLocalRuleSet(trimmed) -> true
                 catalog.urlOf(trimmed) != null -> true
-                RuleSets.isUrl(trimmed) -> {
-                    val cleaned = RuleSets.cleanUrl(trimmed)
-                    val parsed = cleaned.toHttpUrlOrNull()
-                    parsed != null && parsed.scheme == "https" &&
-                        parsed.username.isEmpty() && parsed.password.isEmpty()
-                }
+                RuleSets.isUrl(trimmed) -> RuleSets.isRemoteLink(trimmed)
                 trimmed.startsWith("geoip:") || trimmed.startsWith("geoip-") ||
                     trimmed.startsWith("geosite:") || trimmed.startsWith("geosite-") -> true
                 else -> false
@@ -120,7 +114,7 @@ object RouteRuleEditor {
         check("network_type", values(obj, "network_type")) { it in setOf("wifi", "cellular", "ethernet", "other") }
         val knownSets = (rule.domains.listByLineOrComma() + rule.ip.listByLineOrComma())
             .filter { it.startsWith("geosite:") || it.startsWith("geosite-") || it.startsWith("geoip:") || it.startsWith("geoip-") }.toMutableSet()
-        rule.ruleset.listByLineOrComma().forEach {
+        RuleSets.entries(rule.ruleset).forEach {
             val trimmed = it.trim()
             val url = RuleSets.cleanUrl(trimmed)
             knownSets += trimmed
@@ -143,11 +137,11 @@ object RouteRuleEditor {
         val allowedOptions = when (act) {
             "route", "bypass", "route-options" -> setOf("override_address", "override_port")
             "reject" -> setOf("method", "no_drop")
-            "resolve" -> setOf("strategy")
+            "resolve" -> setOf("strategy", "route_only")
             "sniff" -> setOf("sniffer")
             else -> emptySet()
         }
-        for (key in setOf("override_address", "override_port", "method", "no_drop", "strategy", "sniffer")) {
+        for (key in setOf("override_address", "override_port", "method", "no_drop", "strategy", "route_only", "sniffer")) {
             if (obj.has(key) && key !in allowedOptions) out += Problem(key, Error.ACTION_OPTIONS)
         }
         for (key in setOf("override_destination", "sniff_override_destination", "reject_method", "process_name", "process_path", "process_path_regex", "wifi_ssid", "wifi_bssid")) {
@@ -232,7 +226,7 @@ object RouteRuleEditor {
     /** Legacy domain/IP alternatives remain OR; invert applies to the combined predicate once. */
     fun invertedGroup(rules: List<SingBoxOptions.Rule_DefaultOptions>): SingBoxOptions.Rule? {
         if (rules.size < 2 || !rules.any { json(it._hack_custom_config.orEmpty()).optBoolean("invert") }) return null
-        val actionKeys = setOf("action", "outbound", "method", "no_drop", "strategy", "sniffer", "timeout", "override_address", "override_port")
+        val actionKeys = setOf("action", "outbound", "method", "no_drop", "strategy", "route_only", "sniffer", "timeout", "override_address", "override_port")
         val first = JSONObject(rules.first().asMap())
         val children = JSONArray()
         rules.forEach { rule ->

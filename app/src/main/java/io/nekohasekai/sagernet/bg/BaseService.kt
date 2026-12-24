@@ -19,6 +19,7 @@ import io.nekohasekai.sagernet.bg.proto.ProxyInstance
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
+import io.nekohasekai.sagernet.fmt.v2ray.encryptionHint
 import io.nekohasekai.sagernet.ktx.*
 import androidx.core.app.NotificationManagerCompat
 import io.nekohasekai.sagernet.plugin.PluginManager
@@ -70,6 +71,24 @@ class BaseService {
         var smartAutoStopController: SmartAutoStopController? = null
 
         var lastScreenOffTime = 0L
+        private var lastWake = 0L
+        private var resetPending = false
+
+        private fun handleWake(longSleep: Boolean, screenOn: Boolean = false) {
+            if (!state.connected || manualStopRequested || isSmartStopped) return
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (lastWake == 0L || now - lastWake >= 5_000L) {
+                lastWake = now
+                if (longSleep) proxy?.box?.wake()
+                DefaultNetworkListener.refreshAfterWake()
+                // SCREEN_ON is signalled by ServiceNotification after it resumes delivery.
+                if (!screenOn) proxy?.looper?.triggerWakeup()
+            }
+            if (resetPending) {
+                resetPending = false
+                if (DataStore.wakeResetConnections) Libcore.resetAllConnections(true)
+            }
+        }
 
         val receiver = broadcastReceiver { ctx, intent ->
             when (intent.action) {
@@ -109,12 +128,10 @@ class BaseService {
                             // Pausing TUN inbound during Doze blocks background push notifications & sync,
                             // causing disconnects and socket timeouts when phone is idle for hours.
                             // Instead, only run a memory trim while keeping TUN/network completely alive.
+                            resetPending = true
                             Libcore.forceGc()
                         } else {
-                            proxy?.box?.wake()
-                            if (DataStore.wakeResetConnections) {
-                                Libcore.resetAllConnections(true)
-                            }
+                            handleWake(longSleep = true)
                         }
                     }
                 }
@@ -155,6 +172,7 @@ class BaseService {
                     // causing Telegram/WeChat to get stuck in "Connecting..." when switching apps or unlocking.
                     // Keep TUN/network completely alive without unnecessary GC thrashing.
                     // Record timestamp for smart passive wake-up: 0 background overhead, 0 extra power drain.
+                    resetPending = true
                     lastScreenOffTime = android.os.SystemClock.elapsedRealtime()
                 }
 
@@ -165,19 +183,11 @@ class BaseService {
                     } else {
                         0L
                     }
-                    if (elapsedSinceOff >= 30_000L) {
-                        lastScreenOffTime = 0L
-                        proxy?.box?.wake()
-                    }
-                    proxy?.looper?.triggerWakeup()
-                    runOnDefaultDispatcher {
-                        proxy?.looper?.postLastSnapshotSpeed()
-                    }
-                    // 短息屏与正常亮屏绝不打断现有存活连接，保护后台 Telegram 媒体流、音乐与通话；
-                    // 仅当用户显式配置 wakeResetConnections 时才主动重置。
-                    if (DataStore.wakeResetConnections) {
-                        Libcore.resetAllConnections(true)
-                    }
+                    lastScreenOffTime = 0L
+                    handleWake(
+                        longSleep = elapsedSinceOff >= 30_000L,
+                        screenOn = intent.action == Intent.ACTION_SCREEN_ON,
+                    )
                 }
 
                 Action.CLOSE -> service.stopRunner()
@@ -278,15 +288,16 @@ class BaseService {
         }
 
         override fun urlTest(): Int {
-            if (data?.proxy?.box == null) {
-                error("core not started")
-            }
+            val proxy = data?.proxy ?: error("core not started")
+            val box = proxy.box ?: error("core not started")
+            val bean = proxy.profile.vmessBean
             try {
-                return Libcore.urlTest(
-                    data!!.proxy!!.box, DataStore.connectionTestURL, DataStore.connectionTestTimeout
-                )
+                return Libcore.urlTest(box, DataStore.connectionTestURL, DataStore.connectionTestTimeout)
             } catch (e: Exception) {
-                error(Protocols.genFriendlyMsg(e.readableMessage))
+                val message = e.readableMessage
+                val hint = bean?.encryptionHint(message)
+                val friendly = Protocols.genFriendlyMsg(message)
+                error(if (hint == null) friendly else "$friendly · ${SagerNet.application.getString(hint.message)}")
             }
         }
 
@@ -490,7 +501,7 @@ class BaseService {
             val currentData = data ?: return
             if (currentData.state != State.Connected) return
             val box = currentData.proxy?.box ?: return
-            runCatching { box.clearClosedConnections() }
+            runCatching { box.clearClosedConnections(currentData.proxy?.looper?.recordHistory == true) }
         }
 
         override fun queryActiveDnsJson(paramsJson: String): String {
@@ -581,6 +592,12 @@ class BaseService {
                 .getOrElse { """{"error":"failed"}""" }
         }
 
+        override fun refreshRuleSet(tag: String, url: String): String {
+            val box = data?.takeIf { it.state == State.Connected }?.proxy?.box ?: return "VPN unavailable"
+            return runCatching { Libcore.refreshRuleSet(box, tag, url) }
+                .fold({ "" }, { it.readableMessage })
+        }
+
         override fun listLocalRuleSetsJson(): String {
             val box = if (data?.state == State.Connected) data?.proxy?.box else null
             return runCatching { Libcore.listLocalRuleSetsJSON(box) }
@@ -617,11 +634,14 @@ class BaseService {
         private fun drainActiveBoxAppTraffic() {
             val currentData = data ?: return
             if (currentData.state != State.Connected) return
-            currentData.proxy?.box?.let { box ->
-                runCatching { box.drainAppTrafficDeltaJSON() }.getOrNull()?.let { json ->
+            val proxy = currentData.proxy ?: return
+            if (proxy.looper?.recordHistory != true) return
+            proxy.box.let { box ->
+                runCatching { box.sampleTrafficReport() }.onFailure { Logs.w(it) }
+                runCatching { box.drainAppTrafficDeltaJSON(false) }.getOrNull()?.let { json ->
                     TrafficStatsRecorder.recordAppDeltasJson(json)
                 }
-                runCatching { box.consumeToolboxTrafficDeltasJSON() }.getOrNull()?.let { json ->
+                runCatching { box.drainToolboxTrafficDeltasJSON() }.getOrNull()?.let { json ->
                     TrafficStatsRecorder.recordToolboxDeltasJson(json)
                 }
             }
@@ -1364,12 +1384,11 @@ class BaseService {
                         data.proxy = null
                         return@runOnMainDispatcher
                     }
-                    data.changeState(State.Connected)
                     data.cacheRecoveryAttempts = 0
                     data.networkSwitchRetryAttempts = 0
-
                     (this@Interface as? VpnService)?.notifyUnderlyingNetworkReady()
                         ?: DataStore.vpnService?.updateUnderlyingNetwork()
+                    data.changeState(State.Connected)
                     if (DataStore.ipv6Mode == IPv6Mode.ONLY &&
                         !NetworkIPv6Detector.inspectDefaultPhysicalNetwork().hasPublicIPv6
                     ) {

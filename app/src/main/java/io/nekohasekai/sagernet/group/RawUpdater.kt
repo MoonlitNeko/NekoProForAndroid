@@ -5,6 +5,7 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SubscriptionFilterMode
 import io.nekohasekai.sagernet.database.*
 import io.nekohasekai.sagernet.fmt.AbstractBean
+import io.nekohasekai.sagernet.fmt.internal.NodeNameFilter
 import io.nekohasekai.sagernet.fmt.parseSingBoxOutbound
 import io.nekohasekai.sagernet.fmt.http.HttpBean
 import io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean
@@ -202,7 +203,8 @@ object RawUpdater : GroupUpdater() {
 
             val connMode = DataStore.subscriptionUpdateConnectionMode
             val proxyConnected = io.nekohasekai.sagernet.bg.SubscriptionUpdater.isServiceConnectedAcrossProcesses()
-            if (connMode == 1 && !proxyConnected) {
+            // A queued automatic update must not fall back to direct if the connection dropped.
+            if (!proxyConnected && (connMode == 1 || (!byUser && subscription.updateWhenConnectedOnly == true))) {
                 throw IllegalStateException(app.getString(R.string.subscription_proxy_only_not_connected))
             }
 
@@ -292,22 +294,10 @@ object RawUpdater : GroupUpdater() {
 
         if (subscription.forceResolve) forceResolve(proxies, proxyGroup.id)
 
-        val filterMode = subscription.filterMode ?: SubscriptionFilterMode.DISABLED
-        val filterRegex = subscription.filterRegex ?: ""
-        val isFilterActive = filterMode != SubscriptionFilterMode.DISABLED && filterRegex.isNotBlank()
-        if (isFilterActive) {
-            try {
-                val regex = filterRegex.trim().toRegex(RegexOption.IGNORE_CASE)
-                proxies = when (filterMode) {
-                    SubscriptionFilterMode.INCLUDE -> proxies.filter { regex.containsMatchIn(it.displayName()) }
-                    SubscriptionFilterMode.EXCLUDE -> proxies.filterNot { regex.containsMatchIn(it.displayName()) }
-                    else -> proxies
-                }
-                Logs.d("After filter (mode=$filterMode, regex=$filterRegex): ${proxies.size}")
-            } catch (e: Exception) {
-                Logs.w("Invalid subscription filter regex '$filterRegex': ${e.message}")
-            }
-        }
+        proxies = NodeNameFilter.filterSubscription(
+            proxies, subscription.filterMode ?: SubscriptionFilterMode.DISABLED,
+            subscription.filterCountries, subscription.filterRegex,
+        ) { it.displayName() } ?: error(app.getString(R.string.subscription_nodes_empty))
 
         val exists = SagerDatabase.proxyDao.getByGroup(proxyGroup.id)
         val duplicate = ArrayList<String>()
@@ -526,7 +516,12 @@ object RawUpdater : GroupUpdater() {
         }
 
         subscription.lastUpdated = (System.currentTimeMillis() / 1000).toInt()
-        SagerDatabase.groupDao.updateGroup(proxyGroup)
+        // The user can change the list sort while the subscription is downloading.
+        SagerDatabase.instance.runInTransaction {
+            val latest = SagerDatabase.groupDao.getById(proxyGroup.id) ?: return@runInTransaction
+            proxyGroup.order = latest.order
+            SagerDatabase.groupDao.updateGroup(proxyGroup)
+        }
         finishUpdate(proxyGroup)
 
         userInterface?.onUpdateSuccess(

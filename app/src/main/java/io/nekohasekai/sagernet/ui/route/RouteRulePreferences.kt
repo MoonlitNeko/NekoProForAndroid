@@ -1,6 +1,8 @@
 package io.nekohasekai.sagernet.ui.route
 
 import android.text.InputType
+import android.text.SpannableStringBuilder
+import androidx.core.text.bold
 import androidx.preference.*
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.Key
@@ -9,7 +11,6 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.route.RouteRuleEditor
 import io.nekohasekai.sagernet.route.RuleSets
 import io.nekohasekai.sagernet.ui.RouteSettingsActivity
-import moe.matsuri.nb4a.utils.listByLineOrComma
 
 /** JSON-backed preferences leave Room and the legacy binary backup contract untouched. */
 class RouteRulePreferences(private val fragment: PreferenceFragmentCompat) {
@@ -19,11 +20,7 @@ class RouteRulePreferences(private val fragment: PreferenceFragmentCompat) {
 
     companion object {
         val NETWORK_TYPES = listOf("wifi", "cellular", "ethernet", "other")
-        private val ADVANCED_JSON_FIELDS = setOf(
-            "domain_keyword", "domain_regex", "domain", "ip_is_private", "source_ip_is_private",
-            "ip_version", "inbound", "invert", "override_address", "override_port",
-            "no_drop", "network_is_expensive", "sniffer"
-        )
+        private val BASIC_FIELDS = setOf("action", "method", "strategy", "route_only", "domain_suffix")
     }
 
     fun bind() {
@@ -40,7 +37,6 @@ class RouteRulePreferences(private val fragment: PreferenceFragmentCompat) {
         }
         for (field in RouteRuleEditor.fields) {
             val preference = fragment.findPreference<Preference>("rr_$field") ?: continue
-            preference.isPersistent = false
             if (preference is EditTextPreference) preference.setOnBindEditTextListener { edit ->
                 edit.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 edit.isSingleLine = false
@@ -64,8 +60,10 @@ class RouteRulePreferences(private val fragment: PreferenceFragmentCompat) {
             }
         }
         pref(Key.ROUTE_RULESET).setOnPreferenceClickListener {
-            val currentList = DataStore.routeRuleset.listByLineOrComma()
-            (fragment.activity as? RouteSettingsActivity)?.selectRuleSets?.launch(currentList)
+            val currentList = RuleSets.entries(DataStore.routeRuleset)
+            (fragment.activity as? RouteSettingsActivity)?.selectRuleSets?.launch(
+                RuleSetPickerActivity.Request(currentList, DataStore.editingId)
+            )
             true
         }
         pref("rr_network_type").setOnPreferenceClickListener {
@@ -83,17 +81,20 @@ class RouteRulePreferences(private val fragment: PreferenceFragmentCompat) {
             preferenceScreenState()
             true
         }
+        expanded = countAdvancedSet() > 0
         refresh()
     }
 
     fun refresh() {
-        val obj = runCatching { RouteRuleEditor.json(DataStore.serverConfig) }.getOrNull() ?: return
-        for (field in RouteRuleEditor.fields) {
-            val preference = fragment.findPreference<Preference>("rr_$field") ?: continue
-            when (preference) {
-                is SwitchPreferenceCompat -> preference.isChecked = obj.optBoolean(field)
-                is ListPreference -> preference.value = RouteRuleEditor.text(DataStore.serverConfig, field)
-                is EditTextPreference -> preference.text = RouteRuleEditor.text(DataStore.serverConfig, field)
+        val obj = runCatching { RouteRuleEditor.json(DataStore.serverConfig) }.getOrNull()
+        if (obj != null) {
+            for (field in RouteRuleEditor.fields) {
+                val preference = fragment.findPreference<Preference>("rr_$field") ?: continue
+                when (preference) {
+                    is SwitchPreferenceCompat -> preference.isChecked = obj.optBoolean(field)
+                    is ListPreference -> preference.value = RouteRuleEditor.text(DataStore.serverConfig, field)
+                    is EditTextPreference -> preference.text = RouteRuleEditor.text(DataStore.serverConfig, field)
+                }
             }
         }
         updateRuleSetSummary()
@@ -103,12 +104,28 @@ class RouteRulePreferences(private val fragment: PreferenceFragmentCompat) {
     }
 
     private fun updateRuleSetSummary() {
-        val items = DataStore.routeRuleset.listByLineOrComma().map { RuleSets.shortName(it) }
-        pref(Key.ROUTE_RULESET).summary = if (items.isEmpty()) {
+        val entries = RuleSets.entries(DataStore.routeRuleset)
+        pref(Key.ROUTE_RULESET).summary = if (entries.isEmpty()) {
             context.getString(androidx.preference.R.string.not_set)
         } else {
-            val shown = items.take(3).joinToString("\n")
-            if (items.size > 3) "$shown\n…" else shown
+            val shown = entries.take(3)
+            if (shown.any { RuleSets.isUrl(it) }) {
+                SpannableStringBuilder().apply {
+                    shown.forEachIndexed { index, entry ->
+                        if (index > 0) append("\n\n")
+                        if (RuleSets.isUrl(entry)) {
+                            bold { append(RuleSets.shortName(entry)) }
+                            append("\n").append(entry)
+                        } else {
+                            append(RuleSets.shortName(entry))
+                        }
+                    }
+                    if (entries.size > 3) append("\n…")
+                }
+            } else {
+                val text = shown.joinToString("\n") { RuleSets.shortName(it) }
+                if (entries.size > 3) "$text\n…" else text
+            }
         }
     }
 
@@ -155,8 +172,9 @@ class RouteRulePreferences(private val fragment: PreferenceFragmentCompat) {
         )) {
             if (legacyKey.isNotBlank()) count++
         }
-        val obj = runCatching { RouteRuleEditor.json(DataStore.serverConfig) }.getOrNull() ?: return count
-        for (field in ADVANCED_JSON_FIELDS) {
+        val obj = runCatching { RouteRuleEditor.json(DataStore.serverConfig) }.getOrNull() ?: return count + 1
+        for (field in obj.keys()) {
+            if (field in BASIC_FIELDS) continue
             if (field in RouteRuleEditor.booleans) {
                 if (obj.optBoolean(field)) count++
             } else if (field in RouteRuleEditor.lists) {
@@ -170,14 +188,15 @@ class RouteRulePreferences(private val fragment: PreferenceFragmentCompat) {
 
     private fun preferenceScreenState() {
         pref("rr_advanced").isVisible = expanded
+        pref("rr_config_section").isVisible = expanded
         val advancedCount = countAdvancedSet()
         pref("rr_toggle").apply {
             title = if (advancedCount > 0) {
-                context.getString(R.string.route_rule_advanced_count, advancedCount)
+                context.getString(R.string.rl_heading, context.getString(R.string.rl_more), advancedCount)
             } else {
-                context.getString(R.string.rr_advanced)
+                context.getString(R.string.rl_more)
             }
-            setSummary(if (expanded) R.string.rr_hide_advanced else R.string.rr_show_advanced)
+            setSummary(if (expanded) R.string.rr_hide_advanced else R.string.rl_show)
             setIcon(if (expanded) R.drawable.ic_baseline_expand_less_24 else R.drawable.ic_baseline_expand_more_24)
         }
         val act = runCatching { RouteRuleEditor.json(DataStore.serverConfig).optString("action").ifBlank { "route" } }.getOrDefault("route")
@@ -187,6 +206,7 @@ class RouteRulePreferences(private val fragment: PreferenceFragmentCompat) {
             "method" to (act == "reject"),
             "no_drop" to (act == "reject"),
             "strategy" to (act == "resolve"),
+            "route_only" to (act == "resolve"),
             "sniffer" to (act == "sniff"),
             "override_address" to (act in setOf("route", "route-options")),
             "override_port" to (act in setOf("route", "route-options"))

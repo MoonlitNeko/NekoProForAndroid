@@ -5,7 +5,7 @@
 set -euo pipefail
 
 UPSTREAM_REPO="https://github.com/Own716/OwnBoxForAndroid.git"
-UPSTREAM_COMMIT="cc6d2ecadcb7e84667a9c1ca759b57f5908aa5be"
+UPSTREAM_COMMIT="c8cb58b30ee2afba3c5652e9b41b3a8207b935d2"
 LX_TAG="v1.15.0-lx.1-rc.9"
 
 TMP="$(mktemp -d)"
@@ -38,11 +38,11 @@ def patch(path, pairs, required=True):
 
 # Version + core version source
 patch("nb4a.properties", [
-    ("PRE_VERSION_NAME=26.12.12.43-preview", "PRE_VERSION_NAME=1.1.0.20-preview.43"),
-    ("VERSION_NAME=26.12.12.43", "VERSION_NAME=1.1.0.20-preview.43"),
-    ("LATEST_RELEASE_VERSION=26.12.12", "LATEST_RELEASE_VERSION=1.1.0.19"),
-    ("VERSION_CODE=675", "VERSION_CODE=661"),
-    ("SINGBOX_VERSION=v1.15.0-beta.5", "SINGBOX_VERSION=v1.15.0-lx.1-rc.9"),
+    ("PRE_VERSION_NAME=26.12.12.60-preview", "PRE_VERSION_NAME=1.1.0.27-preview.60"),
+    ("VERSION_NAME=26.12.12.60", "VERSION_NAME=1.1.0.27-preview.60"),
+    ("LATEST_RELEASE_VERSION=26.12.12", "LATEST_RELEASE_VERSION=1.1.0.27"),
+    ("VERSION_CODE=692", "VERSION_CODE=668"),
+    ("SINGBOX_VERSION=v1.15.0-beta.6", "SINGBOX_VERSION=v1.15.0-lx.1-rc.9"),
 ])
 
 # Core source: Leadaxe/sing-box-lx with submodules

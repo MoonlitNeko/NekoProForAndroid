@@ -20,7 +20,9 @@
     <string name="about_platform">运行平台</string>
     <string name="about_version">版本</string>
     <string name="contributors_title">贡献者</string>
-    <string name="contributors_hint">左右拖动 · 点按头像查看详情</string>
+    <string name="contributors_hint">左右拖动 · 点按头像查看主页与详情</string>
+    <string name="contributor_open_profile">访问 %1$s 主页 ↗</string>
+    <string name="contributor_profile_unavailable">无法打开贡献者主页</string>
     <string name="contributors_refresh">刷新</string>
     <string name="contributors_refreshing">刷新中…</string>
     <string name="contributors_refreshed">贡献者名单已更新</string>
@@ -460,6 +462,7 @@
     <string name="subscription_hwid_not_supported">该订阅服务端已开启设备限制，请前往「设置 → 进阶设置」开启「发送设备与 HWID 信息」后重试</string>
     <string name="subscription_hwid_max_devices_reached">该订阅已达服务端允许的最大设备绑定上限，请在面板后台解绑旧设备后重试</string>
     <string name="select_ua_preset">预设 User-Agent</string>
+    <string name="ua_preset_custom">自定义</string>
     <string name="custom_ua_hint">输入自定义 User-Agent</string>
     <string name="update_existing_subscriptions_ua">同时更新所有已保存的订阅</string>
     <string name="reset_to_default">恢复默认</string>
@@ -599,7 +602,9 @@
     <string name="action_reset">重置</string>
     <string name="acquire_wake_lock">获取唤醒锁</string>
     <string name="release_wake_lock">释放唤醒锁</string>
-    <string name="acquire_wake_lock_summary">保持 CPU 开启</string>
+    <string name="acquire_wake_lock_summary">息屏持续保活：保持 CPU 与 Wi-Fi 活跃，防止锁屏断流或后台下载归零（会增加待机耗电，建议配合系统「忽略电池优化」）</string>
+    <string name="acquire_wake_lock_battery_opt_message">为防止手机锁屏后系统强制冻结后台导致断流，建议同时将 NekoPro 加入系统的「忽略电池优化 / 电池无限制」白名单。</string>
+    <string name="acquire_wake_lock_battery_opt_action">前往设置</string>
     <string name="performance_priority_mode">性能优先模式</string>
     <string name="performance_priority_mode_summary">开启后内核不限内存，速度更快但后台 RAM 占用增大；关闭时 Go 运行时积极回收内存（推荐默认关闭）</string>
     <string name="hide_from_recent_apps">从最近任务中隐藏</string>
@@ -1077,7 +1082,7 @@
     <string name="strategy_action_unconfirmed">暂未确认操作成功，请重试。</string>
     <string name="strategy_badge_active">使用中</string>
     <string name="strategy_badge_pinned">已锁定</string>
-    <string name="strategy_latency_ms">%d 毫秒</string>
+    <string name="strategy_latency_ms">%d ms</string>
     <string name="strategy_untested">未检查</string>
     <string name="strategy_time_never">尚未检查</string>
     <string name="strategy_time_just_now">刚刚</string>
@@ -1241,6 +1246,13 @@
     <string name="rr_protocol">协议</string>
     <string name="rr_inbound">入站标签</string>
     <string name="rr_ip_version">IP 版本</string>
+    <string name="rr_dns_server">DNS 解析器</string>
+    <string name="rr_dns_server_default_direct">跟随默认（直连 DNS）</string>
+    <string name="rr_dns_server_local">系统 DNS（dns-local）</string>
+    <string name="rr_dns_server_default_proxy">跟随默认（FakeDNS）</string>
+    <string name="rr_dns_server_default_proxy_remote">跟随默认（远程 DNS）</string>
+    <string name="rr_dns_server_remote">远程 DNS（dns-remote）</string>
+    <string name="rr_dns_server_ineligible_summary">%1$s（仅对域名、域名规则集或仅应用规则生效）</string>
     <string name="rr_ip_is_private">私有 IP</string>
     <string name="rr_source_ip_is_private">私有源 IP</string>
     <string name="rr_invert">反转匹配结果</string>
@@ -2358,7 +2370,15 @@
     <string name="rule_set_edit_url">编辑远程规则集</string>
     <string name="rule_set_edit_url_invalid">请输入单条有效的 HTTPS 地址（不含账号和密码）。</string>
     <string name="rule_set_url_exists">该规则集地址已存在</string>
-    <string name="rule_set_edit_sync_other_rules">同时更新其他 %1$d 条引用此规则集的路由规则</string>
+    <string name="rule_set_edit_sync_other_rules">立即同步修改其他 %1$d 条路由的地址。取消勾选则不改动其他路由。</string>
+    <string name="rule_set_unreferenced">未引用</string>
+    <plurals name="rule_set_reference_count">
+        <item quantity="other">%1$d 条路由引用</item>
+    </plurals>
+    <string name="rule_set_in_use">此规则集仍在使用</string>
+    <string name="rule_set_remove_references">以下路由仍引用此规则集（含已停用的路由）\n\n%1$s\n\n请先在这些路由中取消勾选并保存，再移除此规则集。</string>
+    <string name="rule_set_check_failed">无法核对路由引用，未移除规则集。</string>
+    <string name="rule_set_delete_failed">无法删除本地规则集文件。</string>
     <string name="rule_set_updated">已更新规则集</string>
     <string name="rule_set_delete_url_confirm_detail">确定移除自定义规则集“%1$s”？\n\n%2$s</string>
 </resources>

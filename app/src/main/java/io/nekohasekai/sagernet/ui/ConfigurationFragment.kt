@@ -219,6 +219,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         // Shared across recreated home fragments, just like the background test notification.
         // Only the main dispatcher changes the owner. A late completion must not unlock its successor.
         private var runningLatency: LatencyTest? = null
+        private var displayedLatency: LatencyTest? = null
 
         private val TAB_TYPEFACE_NORMAL: Typeface by lazy {
             Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -313,6 +314,15 @@ class ConfigurationFragment @JvmOverloads constructor(
     var groupTabContainer: View? = null
     private var groupTabEdgeOverlay: TabCapsuleEdgeOverlayView? = null
     lateinit var tabLayout: TabLayout
+    private val legacyTabScroll = android.view.ViewTreeObserver.OnScrollChangedListener { onTabScrolled() }
+
+    private fun onTabScrolled() {
+        if (tabLayout.tabMode == TabLayout.MODE_FIXED && tabLayout.scrollX != 0) {
+            tabLayout.scrollTo(0, 0)
+        }
+        updateTabEdgeOverlayScrollState()
+    }
+
     lateinit var groupPager: ViewPager2
 
     val alwaysShowAddress by lazy { DataStore.alwaysShowAddress }
@@ -637,6 +647,26 @@ class ConfigurationFragment @JvmOverloads constructor(
     private var strategyStatusJob: Job? = null
     private var strategyTickerJob: Job? = null
     private val strategyStatusGeneration = AtomicLong(0L)
+    private var lastSyncedStrategyProfileId: Long = 0L
+    private var lastSyncedStrategyDelay: Int? = null
+
+    internal fun liveStrategyDelayFor(profileId: Long): Int? {
+        if (select || !DataStore.serviceState.started) return null
+        return latestStrategySnapshot?.liveDelayForProfile(profileId)
+    }
+
+    private fun syncStrategyCardLatency(profileId: Long, liveDelay: Int?) {
+        if (profileId == lastSyncedStrategyProfileId && liveDelay == lastSyncedStrategyDelay) return
+        val changedIds = buildSet {
+            if (lastSyncedStrategyProfileId > 0L) add(lastSyncedStrategyProfileId)
+            if (profileId > 0L) add(profileId)
+        }
+        lastSyncedStrategyProfileId = profileId
+        lastSyncedStrategyDelay = liveDelay
+        if (changedIds.isNotEmpty() && ::adapter.isInitialized) {
+            adapter.groupFragments.values.forEach { it.adapter?.refreshProfileState(changedIds) }
+        }
+    }
 
     fun refreshProfileState() {
         lifecycleScope.launch(Dispatchers.Main.immediate) {
@@ -2115,11 +2145,10 @@ class ConfigurationFragment @JvmOverloads constructor(
         groupTabContainer = view.findViewById(R.id.group_tab_container)
         groupTabEdgeOverlay = view.findViewById(R.id.group_tab_edge_overlay)
         tabLayout = view.findViewById(R.id.group_tab)
-        tabLayout.setOnScrollChangeListener { _, _, _, _, _ ->
-            if (tabLayout.tabMode == TabLayout.MODE_FIXED && tabLayout.scrollX != 0) {
-                tabLayout.scrollTo(0, 0)
-            }
-            updateTabEdgeOverlayScrollState()
+        if (android.os.Build.VERSION.SDK_INT >= 23) {
+            tabLayout.setOnScrollChangeListener { _, _, _, _, _ -> onTabScrolled() }
+        } else {
+            tabLayout.viewTreeObserver.addOnScrollChangedListener(legacyTabScroll)
         }
         tabLayout.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             updateTabEdgeOverlayScrollState()
@@ -2458,6 +2487,9 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         DataStore.profileCacheStore.registerChangeListener(this)
         DataStore.configurationStore.registerChangeListener(this)
+        if (!select) {
+            (runningLatency ?: displayedLatency)?.attach(this)
+        }
     }
 
     fun locateActiveProfile() {
@@ -2598,7 +2630,11 @@ class ConfigurationFragment @JvmOverloads constructor(
     }
 
     override fun onDestroyView() {
-        activeLatencyTest?.detach()
+        if (android.os.Build.VERSION.SDK_INT < 23 && ::tabLayout.isInitialized) {
+            tabLayout.viewTreeObserver.takeIf { it.isAlive }?.removeOnScrollChangedListener(legacyTabScroll)
+        }
+        val preserveCompleted = activity?.isChangingConfigurations == true
+        activeLatencyTest?.detach(this, preserveCompleted = preserveCompleted)
         switchProfileDebounceJob?.cancel()
         switchProfileDebounceJob = null
         stopStrategyTicker()
@@ -2700,9 +2736,10 @@ class ConfigurationFragment @JvmOverloads constructor(
         strategyStatusJob?.cancel()
         strategyStatusJob = null
         cardStrategyStatus?.visibility = View.GONE
+        syncStrategyCardLatency(0L, null)
     }
 
-    private fun refreshStrategyStatus() {
+    internal fun refreshStrategyStatus() {
         if (select || !isAdded || view == null) return
         if (!DataStore.serviceState.started) {
             hideStrategyStatusBanner()
@@ -2736,9 +2773,14 @@ class ConfigurationFragment @JvmOverloads constructor(
         if (snap == null || !snap.active || select || !DataStore.serviceState.started) {
             latestStrategySnapshot = null
             card.visibility = View.GONE
+            syncStrategyCardLatency(0L, null)
             return
         }
         latestStrategySnapshot = snap
+        val syncedId = if (snap.strategyKind == "balancer") {
+            snap.editProfileId.takeIf { it > 0L } ?: snap.strategyId
+        } else 0L
+        syncStrategyCardLatency(syncedId, snap.liveDelayForProfile(syncedId))
         card.visibility = View.VISIBLE
         card.strokeWidth = 0
         card.setCardBackgroundColor(
@@ -4373,34 +4415,90 @@ class ConfigurationFragment @JvmOverloads constructor(
 
     private var activeLatencyTest: LatencyTest? = null
 
-    private inner class LatencyTest(
+    private fun hasInitializedAdapter() = ::adapter.isInitialized
+
+    private fun reloadAfterLatencyTest(groupId: Long, all: Boolean, error: Boolean) {
+        if (!isAdded || view == null || !::adapter.isInitialized) return
+        if (showHiddenProfiles) refreshHiddenProfiles()
+        adapter.groupFragments.values.toList().forEach { page ->
+            if (page.isAdded && page.view != null && (all || page.isAllGroupsTab ||
+                    page.proxyGroup.id == groupId)) {
+                page.adapter?.reloadProfiles(afterLatencyTest = true)
+            }
+        }
+        if (error) safeSnackbar(R.string.latency_panel_failed)
+    }
+
+    private class LatencyTest(
         private val groupId: Long,
         private val tcp: Boolean,
         private val targets: Set<Long>?,
         private val scopeName: String,
         private val targetUrl: String?,
         private val retry: Boolean,
-        private val initiallyExpanded: Boolean,
+        initiallyExpanded: Boolean,
     ) {
         private val order = LiveLatencyOrder()
+        private var host: ConfigurationFragment? = null
         private var pendingSort: Job? = null
         private var resultsChanged = false
         private val stats = LatencyBatch(android.os.SystemClock.elapsedRealtime())
         private val title = (if (tcp) "TCP Ping" else "URLTest") + " · " +
-            (if (retry) getString(R.string.latency_panel_retry_scope, scopeName) else scopeName)
+            (if (retry) SagerNet.application.getString(R.string.latency_panel_retry_scope, scopeName) else scopeName)
         private var panel: LatencyPanel? = null
         private var notification: ConnectionTestNotification? = null
         private lateinit var job: Job
         private var stopped = false
+        private var expanded = initiallyExpanded
+        private var backgrounded = false
+        private var dismissed = false
+        private var pendingCompletionReload = false
         private val all get() = groupId == ALL_GROUPS_SENTINEL_ID
 
-        val isExpanded get() = panel?.expanded == true
+        val isExpanded get() = panel?.expanded ?: expanded
+        val isPanelShown get() = panel != null
         fun onBack() = panel?.onBack() == true
 
-        fun detach() {
+        fun attach(fragment: ConfigurationFragment) {
+            if (stopped || dismissed) return
+            if (host !== fragment) {
+                panel?.let {
+                    expanded = it.expanded
+                    it.dismiss(false)
+                }
+                panel = null
+                pendingSort?.cancel()
+                pendingSort = null
+                host?.let { previousHost ->
+                    if (previousHost.activeLatencyTest === this) previousHost.activeLatencyTest = null
+                }
+            }
+            host = fragment
+            fragment.activeLatencyTest = this
+            if (pendingCompletionReload && fragment.isAdded && fragment.view != null && fragment.hasInitializedAdapter()) {
+                pendingCompletionReload = false
+                fragment.reloadAfterLatencyTest(groupId, all, error = false)
+            }
+            if (!backgrounded && panel == null) {
+                showPanel(animateEnter = false)
+            }
+            if (!stats.complete && resultsChanged) {
+                scheduleSort()
+            }
+        }
+
+        fun detach(fragment: ConfigurationFragment, preserveCompleted: Boolean) {
+            if (host !== fragment) return
+            panel?.let { expanded = it.expanded }
+            pendingSort?.cancel()
+            pendingSort = null
             panel?.dismiss(false)
             panel = null
-            if (stats.complete && activeLatencyTest === this) activeLatencyTest = null
+            host = null
+            if (fragment.activeLatencyTest === this) fragment.activeLatencyTest = null
+            if (stats.complete && !preserveCompleted && displayedLatency === this) {
+                displayedLatency = null
+            }
         }
 
         private fun release() {
@@ -4414,39 +4512,56 @@ class ConfigurationFragment @JvmOverloads constructor(
         fun stop(animated: Boolean) {
             if (stopped || stats.complete) return
             stopped = true
+            dismissed = true
             pendingSort?.cancel()
+            pendingSort = null
             dismiss(animated)
             release()
-            job.cancel()
+            if (::job.isInitialized) job.cancel()
         }
 
         fun matches(group: Long, useTcp: Boolean, ids: Set<Long>?) =
             groupId == group && useTcp == tcp && targets == ids
 
-        fun showPanel() {
+        fun revealPanel() {
             if (panel != null) {
-                safeSnackbar(title + " · " + getString(R.string.connection_test_testing))
+                host?.safeSnackbar(title + " · " + SagerNet.application.getString(R.string.connection_test_testing))
                 return
             }
-            notification?.cancel()
-            notification = null
-            val host = requireView().findViewById<android.widget.FrameLayout>(R.id.latency_host)
-            val anchor = (activity as? MainActivity)?.binding?.snackbarAnchor
-            panel = LatencyPanel(host, anchor, stats, title, initiallyExpanded, ::action)
+            showPanel(animateEnter = true)
         }
 
-        private fun dismiss(animated: Boolean = true) {
+        fun showPanel(animateEnter: Boolean = true) {
+            val currentHost = host ?: return
+            if (!currentHost.isAdded || currentHost.view == null || panel != null) return
+            backgrounded = false
+            notification?.cancel()
+            notification = null
+            val hostLayout = currentHost.view?.findViewById<android.widget.FrameLayout>(R.id.latency_host) ?: return
+            val anchor = (currentHost.activity as? MainActivity)?.binding?.snackbarAnchor
+            panel = LatencyPanel(hostLayout, anchor, stats, title, expanded, ::action, animateEnter = animateEnter)
+        }
+
+        fun dismiss(animated: Boolean = true) {
+            dismissed = true
+            panel?.let { expanded = it.expanded }
             panel?.dismiss(animated)
             panel = null
-            if (activeLatencyTest === this) activeLatencyTest = null
+            if (displayedLatency === this) displayedLatency = null
+            host?.let { currentHost ->
+                if (currentHost.activeLatencyTest === this) currentHost.activeLatencyTest = null
+            }
         }
 
         private fun action(action: LatencyPanel.Action) {
-            if (activeLatencyTest !== this || panel == null || stopped) return
+            val currentHost = host ?: return
+            if (currentHost.activeLatencyTest !== this || panel == null || stopped) return
             when (action) {
                 LatencyPanel.Action.DISMISS -> dismiss()
                 LatencyPanel.Action.STOP -> stop(true)
                 LatencyPanel.Action.BACKGROUND -> {
+                    panel?.let { expanded = it.expanded }
+                    backgrounded = true
                     panel?.dismiss(true)
                     panel = null
                     notification = ConnectionTestNotification(SagerNet.application, title).also {
@@ -4455,28 +4570,32 @@ class ConfigurationFragment @JvmOverloads constructor(
                 }
                 LatencyPanel.Action.RETRY -> {
                     if (DataStore.runningTest || stats.failures.isEmpty()) return
-                    startLatencyTest(tcp, stats.failures.toSet(), groupId, scopeName, targetUrl)
+                    currentHost.startLatencyTest(tcp, stats.failures.toSet(), groupId, scopeName, targetUrl)
                 }
                 LatencyPanel.Action.FASTEST -> {
                     val hit = stats.fastest.firstOrNull() ?: return
-                    viewLifecycleOwner.lifecycleScope.launch {
+                    val owner = currentHost.viewLifecycleOwnerLiveData.value ?: return
+                    owner.lifecycleScope.launch {
                         val candidate = withContext(Dispatchers.IO) {
                             SagerDatabase.proxyDao.getById(hit.id)?.takeIf {
                                 (all || it.groupId == groupId) && !DataStore.isGroupDisabled(it.groupId)
                             }
                         }
-                        if (candidate == null) safeSnackbar(R.string.latency_panel_unavailable)
-                        else if (candidate.id != DataStore.selectedProxy) selectNode(candidate.id, false)
+                        if (host !== currentHost || !currentHost.isAdded || currentHost.view == null) return@launch
+                        if (candidate == null) currentHost.safeSnackbar(R.string.latency_panel_unavailable)
+                        else if (candidate.id != DataStore.selectedProxy) currentHost.selectNode(candidate.id, false)
                     }
                 }
                 LatencyPanel.Action.SORT -> {
-                    val index = adapter.groupList.indexOfFirst { it.id == groupId }
-                    if (index < 0 || isReorderMode) return
-                    if (isBatchMode) exitBatchMode()
-                    if (groupPager.currentItem != index) groupPager.setCurrentItem(index, false)
+                    if (!currentHost.hasInitializedAdapter() || currentHost.isReorderMode) return
+                    val index = currentHost.adapter.groupList.indexOfFirst { it.id == groupId }
+                    if (index < 0) return
+                    if (currentHost.isBatchMode) currentHost.exitBatchMode()
+                    if (currentHost.groupPager.currentItem != index) currentHost.groupPager.setCurrentItem(index, false)
                     // A one-off action must never change the sort preference of this or another group.
-                    groupPager.post {
-                        val page = getCurrentGroupFragment() ?: return@post
+                    currentHost.groupPager.post {
+                        if (host !== currentHost || !currentHost.isAdded || currentHost.view == null) return@post
+                        val page = currentHost.getCurrentGroupFragment() ?: return@post
                         if (page.isAdded && page.view != null && page.proxyGroup.id == groupId) {
                             page.adapter?.reloadProfiles(sortOnceByDelay = true)
                         }
@@ -4485,9 +4604,11 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
         }
 
-        fun start() {
-            showPanel()
-            val service = (activity as? MainActivity)?.connection?.service
+        fun start(fragment: ConfigurationFragment) {
+            host = fragment
+            fragment.activeLatencyTest = this
+            showPanel(animateEnter = true)
+            val service = (fragment.activity as? MainActivity)?.connection?.service
             runningLatency = this
             DataStore.runningTest = true
             job = runOnMainDispatcher {
@@ -4576,6 +4697,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     Logs.w(e)
                 } finally {
                     pendingSort?.cancel()
+                    pendingSort = null
                     try {
                         withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
                             DataStore.restoreTestResults()
@@ -4583,19 +4705,20 @@ class ConfigurationFragment @JvmOverloads constructor(
                     } catch (e: Exception) {
                         Logs.w(e)
                     } finally {
+                        stats.finishedAt = android.os.SystemClock.elapsedRealtime()
                         release()
                         stats.complete = true
-                        if (!stopped && activeLatencyTest === this@LatencyTest && isAdded && view != null && ::adapter.isInitialized) {
-                            if (showHiddenProfiles) refreshHiddenProfiles()
-                            adapter.groupFragments.values.toList().forEach { page ->
-                                if (page.isAdded && page.view != null && (all || page.isAllGroupsTab ||
-                                        page.proxyGroup.id == groupId)) {
-                                    page.adapter?.reloadProfiles(afterLatencyTest = true)
-                                }
-                            }
-                            if (error) safeSnackbar(R.string.latency_panel_failed)
+                        val currentHost = host
+                        if (!stopped && currentHost != null && currentHost.isAdded && currentHost.view != null && currentHost.hasInitializedAdapter()) {
+                            currentHost.reloadAfterLatencyTest(groupId, all, error)
+                        } else if (!stopped && !error) {
+                            pendingCompletionReload = true
                         }
-                        if (stopped || error || panel == null) dismiss() else panel?.completed()
+                        if (stopped || error || backgrounded) {
+                            dismiss(animated = true)
+                        } else if (panel != null) {
+                            panel?.completed()
+                        }
                     }
                 }
             }
@@ -4604,14 +4727,16 @@ class ConfigurationFragment @JvmOverloads constructor(
         // Test results arrive on the main dispatcher. Coalesce them without waiting
         // for a quiet period, even when workers are continuously completing.
         fun scheduleSort() {
-            if (activeLatencyTest !== this || stats.complete || stopped) return
+            val currentHost = host ?: return
+            if (currentHost.activeLatencyTest !== this || stats.complete || stopped) return
             resultsChanged = true
             if (pendingSort?.isActive == true) return
-            val owner = viewLifecycleOwnerLiveData.value ?: return
+            val owner = currentHost.viewLifecycleOwnerLiveData.value ?: return
             pendingSort = owner.lifecycleScope.launch {
-                while (resultsChanged && isActive) {
+                while (resultsChanged && isActive && host === currentHost) {
                     delay(500)
-                    val page = getCurrentGroupFragment() ?: break
+                    if (host !== currentHost || !currentHost.isAdded || currentHost.view == null) break
+                    val page = currentHost.getCurrentGroupFragment() ?: break
                     if (!page.isAdded || page.view == null) break
                     if (page.proxyGroup.id != groupId && !page.isAllGroupsTab &&
                         groupId != ALL_GROUPS_SENTINEL_ID) break
@@ -4699,8 +4824,12 @@ class ConfigurationFragment @JvmOverloads constructor(
         val keepExpanded = retryGroup != null && activeLatencyTest?.isExpanded == true
         val group = adapter.groupList.getOrNull(groupPager.currentItem) ?: DataStore.currentGroup()
         val groupId = retryGroup ?: group.id
-        if (previous != null && previous === activeLatencyTest && previous.matches(groupId, tcp, ids)) {
-            previous.showPanel()
+        if (previous != null && previous.matches(groupId, tcp, ids)) {
+            if (activeLatencyTest !== previous) {
+                previous.attach(this)
+                if (previous.isPanelShown) return
+            }
+            previous.revealPanel()
             return
         }
         val all = groupId == ALL_GROUPS_SENTINEL_ID
@@ -4712,11 +4841,12 @@ class ConfigurationFragment @JvmOverloads constructor(
             all -> DataStore.connectionTestURL
             else -> DataStore.groupUrlTestUrl(groupId)
         }
-        val test = LatencyTest(groupId, tcp, ids, scope, url, retryGroup != null, keepExpanded)
         previous?.stop(animated = false)
-        activeLatencyTest?.detach()
+        displayedLatency?.dismiss(animated = false)
+        val test = LatencyTest(groupId, tcp, ids, scope, url, retryGroup != null, keepExpanded)
+        displayedLatency = test
         activeLatencyTest = test
-        test.start()
+        test.start(this)
     }
 
     private val profileAccess = Mutex()
@@ -7577,6 +7707,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 val secondary = snap.secondaryTextColor
                 val autoEof = proxyEntity.status == 3 &&
                     proxyEntity.vmessBean?.encryptionHint(proxyEntity.error) == EncryptionHint.VMESS_AUTO_EOF
+                val liveStrategyDelay = (parentFragment as? ConfigurationFragment)?.liveStrategyDelayFor(proxyEntity.id)
 
                 if (isCompact) {
                     val showSpeedInCompact = speedTestText != null && (proxyEntity.status <= 0 ||
@@ -7594,6 +7725,15 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                     if (showSpeedInCompact) {
                         appendPart(speedTestText, secondary)
+                    } else if (liveStrategyDelay != null) {
+                        if (liveStrategyDelay < 0) {
+                            appendPart(getString(R.string.unavailable), snap.redColor)
+                        } else {
+                            appendPart(
+                                "$liveStrategyDelay ms",
+                                StrategySnapshot.resolveLatencyColor(view.context, liveStrategyDelay),
+                            )
+                        }
                     } else {
                         when (proxyEntity.status) {
                             1 -> {
@@ -7627,7 +7767,16 @@ class ConfigurationFragment @JvmOverloads constructor(
                     text.setSpan(ForegroundColorSpan(color), start, text.length, SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
 
-                when (proxyEntity.status) {
+                if (liveStrategyDelay != null) {
+                    if (liveStrategyDelay < 0) {
+                        appendPart(getString(R.string.unavailable), snap.redColor)
+                    } else {
+                        appendPart(
+                            getString(R.string.strategy_latency_ms, liveStrategyDelay),
+                            StrategySnapshot.resolveLatencyColor(view.context, liveStrategyDelay),
+                        )
+                    }
+                } else when (proxyEntity.status) {
                     1 -> appendPart(
                         getString(R.string.available, proxyEntity.ping),
                         if (proxyEntity.ping >= 300) snap.amberColor else snap.greenColor,
@@ -7892,6 +8041,35 @@ class ConfigurationFragment @JvmOverloads constructor(
                     if (profileAddress.text?.toString() != newAddress) {
                         profileAddress.text = newAddress
                     }
+                    val snap = currentRenderSnapshot()
+                    val isCompact = snap.compactProfileRows || snap.profileViewMode == 1
+                    val isDoubleColumn = snap.groupLayoutMode == 1
+                    val live = adapter?.liveSpeedTests?.get(proxyEntity.id)
+                    val liveText = if (live != null && !live.done) {
+                        when (live.stage) {
+                            SpeedTestQueueRunner.STAGE_DOWNLOAD -> {
+                                val mbps = live.downloadBitsPerSecond / 1_000_000.0
+                                if (isCompact || isDoubleColumn) String.format(Locale.ROOT, "↓%.1fM", mbps)
+                                else "↓ ${getString(R.string.speed_test_rate_mbps, mbps)}"
+                            }
+                            SpeedTestQueueRunner.STAGE_UPLOAD -> {
+                                val mbps = live.uploadBitsPerSecond / 1_000_000.0
+                                if (isCompact || isDoubleColumn) String.format(Locale.ROOT, "↑%.1fM", mbps)
+                                else "↑ ${getString(R.string.speed_test_rate_mbps, mbps)}"
+                            }
+                            else -> null
+                        }
+                    } else null
+                    val speedTestText = liveText ?: speedTestResultText(proxyEntity, isCompact || isDoubleColumn)
+                    val showTraffic = !snap.compactProfileRows && snap.profileViewMode != 1 && (proxyEntity.rx + proxyEntity.tx != 0L)
+                    if (showTraffic && trafficText.text.isNullOrEmpty()) {
+                        trafficText.text = view.context.getString(
+                            R.string.traffic,
+                            Formatter.formatFileSize(view.context, proxyEntity.tx),
+                            Formatter.formatFileSize(view.context, proxyEntity.rx)
+                        )
+                    }
+                    bindTestResult(proxyEntity, showTraffic, speedTestText, snap)
                 }
             }
 

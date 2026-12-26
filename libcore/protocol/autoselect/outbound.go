@@ -621,6 +621,9 @@ func (g *AutoSelect) PinOutbound(tag string) bool {
 		g.router.ResetNetwork()
 	}
 	g.handleSwitchInterrupt()
+	if tag != "" && g.started.Load() && g.prober != nil {
+		g.prober.ProbePinnedMemberAsync(tag)
+	}
 	go g.saveState()
 	if g.history != nil {
 		g.history.NotifyUpdated()

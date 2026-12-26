@@ -23,9 +23,9 @@ require (
 	github.com/sagernet/sing-tun v0.9.7-0.20261222125858-302c4921e72c
 	github.com/sagernet/sing-vmess v0.2.9-0.20261223024356-cfd88b812f47
 	github.com/ulikunitz/xz v0.5.15
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.60.0
 	golang.org/x/mobile v0.0.0-20240520174638-fa72addaaa1b
-	golang.org/x/net v0.63.0
+	golang.org/x/net v0.64.0
 	golang.org/x/sys v0.50.0
 )
 
@@ -37,7 +37,7 @@ require (
 require (
 	filippo.io/hpke v0.4.0 // indirect
 	github.com/ajg/form v1.5.1 // indirect
-	github.com/andybalholm/brotli v1.1.0 // indirect
+	github.com/andybalholm/brotli v1.2.7 // indirect
 	github.com/caddyserver/certmagic v0.25.3-0.20260421143802-60d9d8b415d6 // indirect
 	github.com/caddyserver/zerossl v0.1.5 // indirect
 	github.com/cilium/ebpf v0.22.0 // indirect
@@ -47,7 +47,7 @@ require (
 	github.com/florianl/go-nfqueue/v2 v2.1.0 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
 	github.com/gaissmai/bart v0.29.0 // indirect
-	github.com/go-chi/chi/v5 v5.2.5 // indirect
+	github.com/go-chi/chi/v5 v5.5.0 // indirect
 	github.com/go-chi/render v1.0.3 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect
 	github.com/gobwas/httphead v0.1.0 // indirect
@@ -85,7 +85,7 @@ require (
 	github.com/sagernet/sing-shadowsocks2 v0.2.2-0.20261222105445-5a07ac6276e6 // indirect
 	github.com/sagernet/sing-shadowtls v0.2.2-0.20261130041900-48a23e99c5db // indirect
 	github.com/sagernet/sing-snell v0.0.0-20261222102955-6be4ed9421fb // indirect
-	github.com/sagernet/sing-tailscale v0.0.0-20261223011113-90dd15ba6454 // indirect
+	github.com/sagernet/sing-tailscale v0.0.0-20261224083223-aa4777dd2074 // indirect
 	github.com/sagernet/sing-usbip v0.0.0-20261221003954-546702904739 // indirect
 	github.com/sagernet/sing-wireguard v0.0.0-20261222081551-31c33b456d95 // indirect
 	github.com/sagernet/smux v1.5.50-sing-box-mod.1 // indirect

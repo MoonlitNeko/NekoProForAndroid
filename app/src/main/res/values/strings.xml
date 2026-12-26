@@ -23,7 +23,9 @@
     <string name="about_platform">Platform</string>
     <string name="about_version">Version</string>
     <string name="contributors_title">Contributors</string>
-    <string name="contributors_hint">Swipe sideways · Tap an avatar for details</string>
+    <string name="contributors_hint">Swipe sideways · Tap an avatar for details and links</string>
+    <string name="contributor_open_profile">View %1$s profile ↗</string>
+    <string name="contributor_profile_unavailable">Could not open the contributor profile.</string>
     <string name="contributors_refresh">Refresh</string>
     <string name="contributors_refreshing">Refreshing…</string>
     <string name="contributors_refreshed">Contributors updated</string>
@@ -595,6 +597,7 @@
     <string name="subscription_hwid_not_supported">Subscription server requires a device identifier. Please enable \"Send Device &amp; HWID Info\" in Settings → Advanced Settings and try again.</string>
     <string name="subscription_hwid_max_devices_reached">Maximum device limit reached for this subscription. Please unbind an unused device in your subscription panel and try again.</string>
     <string name="select_ua_preset">Preset User-Agent</string>
+    <string name="ua_preset_custom">Custom</string>
     <string name="custom_ua_hint">Enter custom User-Agent</string>
     <string name="update_existing_subscriptions_ua">Update all saved subscriptions</string>
     <string name="reset_to_default">Reset to Default</string>
@@ -745,7 +748,9 @@
     <string name="packet_encoding">Packet Encoding</string>
     <string name="acquire_wake_lock">Acquire WakeLock</string>
     <string name="release_wake_lock">Release WakeLock</string>
-    <string name="acquire_wake_lock_summary">Keep the CPU on</string>
+    <string name="acquire_wake_lock_summary">Keep CPU and Wi-Fi active while the screen is off to prevent lock-screen stalls and zeroed background transfers (increases standby battery drain; works best with battery optimization ignored)</string>
+    <string name="acquire_wake_lock_battery_opt_message">To prevent the system from freezing NekoPro in the background while the screen is locked, it is also recommended to exempt NekoPro from battery optimizations.</string>
+    <string name="acquire_wake_lock_battery_opt_action">Open Settings</string>
     <string name="performance_priority_mode">Performance Priority Mode</string>
     <string name="performance_priority_mode_summary">Removes core memory limit for higher throughput at the cost of higher background RAM usage; when off, Go runtime aggressively reclaims memory (recommended off)</string>
     <string name="hide_from_recent_apps">Hide from recent tasks</string>
@@ -1317,6 +1322,13 @@
     <string name="rr_protocol">Protocol</string>
     <string name="rr_inbound">Inbound tags</string>
     <string name="rr_ip_version">IP version</string>
+    <string name="rr_dns_server">DNS resolver</string>
+    <string name="rr_dns_server_default_direct">Default (direct DNS)</string>
+    <string name="rr_dns_server_local">System DNS (dns-local)</string>
+    <string name="rr_dns_server_default_proxy">Default (FakeDNS)</string>
+    <string name="rr_dns_server_default_proxy_remote">Default (remote DNS)</string>
+    <string name="rr_dns_server_remote">Remote DNS (dns-remote)</string>
+    <string name="rr_dns_server_ineligible_summary">%1$s (applies only to domain, domain rule-set, or app-only rules)</string>
     <string name="rr_ip_is_private">Private destination IP</string>
     <string name="rr_source_ip_is_private">Private source IP</string>
     <string name="rr_invert">Invert match</string>
@@ -2435,7 +2447,16 @@
     <string name="rule_set_edit_url">Edit remote rule-set</string>
     <string name="rule_set_edit_url_invalid">Please enter a single valid HTTPS URL without username or password.</string>
     <string name="rule_set_url_exists">This rule-set URL already exists</string>
-    <string name="rule_set_edit_sync_other_rules">Also update %1$d other routing rule(s) using this rule-set</string>
+    <string name="rule_set_edit_sync_other_rules">Update %1$d other saved route(s) immediately. Uncheck to leave those routes unchanged.</string>
+    <string name="rule_set_unreferenced">Unused</string>
+    <plurals name="rule_set_reference_count">
+        <item quantity="one">Used by %1$d route</item>
+        <item quantity="other">Used by %1$d routes</item>
+    </plurals>
+    <string name="rule_set_in_use">Rule set in use</string>
+    <string name="rule_set_remove_references">These saved routes reference this rule set, including any disabled routes.\n\n%1$s\n\nDeselect this rule set in each route and save the changes before removing it.</string>
+    <string name="rule_set_check_failed">Could not check saved routes. Nothing was removed.</string>
+    <string name="rule_set_delete_failed">Could not delete the local rule set.</string>
     <string name="rule_set_updated">Rule-set updated</string>
     <string name="rule_set_delete_url_confirm_detail">Remove custom rule-set \"%1$s\"?\n\n%2$s</string>
 </resources>

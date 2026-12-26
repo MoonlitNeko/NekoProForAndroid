@@ -20,10 +20,10 @@ import (
 )
 
 var (
-	assetsExtractMu     sync.Mutex
-	assetsExtractOnce   sync.Once
-	assetsExtractDone   atomic.Bool
-	assetsExtractNotify = make(chan struct{})
+	assetsExtractMu        sync.Mutex
+	assetsExtractOnce      sync.Once
+	assetsExtractDone      atomic.Bool
+	assetsExtractNotify    = make(chan struct{})
 	assetsExtractScheduled atomic.Bool
 )
 
@@ -45,9 +45,11 @@ func waitAssetsExtraction(timeout time.Duration) {
 	case <-timer.C:
 	}
 }
+
 var (
-	resourcePaths     []string
-	protectSocketPath string
+	resourcePaths      []string
+	protectSocketPath  string
+	boxProxySocketPath string
 )
 
 func GetProtectSocketPath() string {
@@ -55,6 +57,10 @@ func GetProtectSocketPath() string {
 		return protectSocketPath
 	}
 	return "protect_path"
+}
+
+func GetBoxProxySocketPath() string {
+	return boxProxySocketPath
 }
 
 func NekoLogPrintln(s string) {
@@ -93,6 +99,7 @@ func InitCore(process, cachePath, internalAssets, externalAssets string,
 	os.MkdirAll(tmp, 0755)
 	os.Chdir(tmp)
 	protectSocketPath = filepath.Join(tmp, "protect_path")
+	boxProxySocketPath = filepath.Join(tmp, "box_proxy_path")
 
 	memLimitFile := filepath.Join(tmp, "mem_limit_mb")
 	if data, err := os.ReadFile(memLimitFile); err == nil {
@@ -146,7 +153,7 @@ func InitCore(process, cachePath, internalAssets, externalAssets string,
 }
 
 func sendFdToProtect(fd int, path string) error {
-	socketFd, err := unix.Socket(unix.AF_UNIX, unix.SOCK_STREAM, 0)
+	socketFd, err := unix.Socket(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
 	if err != nil {
 		return fmt.Errorf("failed to create unix socket: %w", err)
 	}
@@ -156,26 +163,29 @@ func sendFdToProtect(fd int, path string) error {
 	timeout.Sec = 2
 	timeout.Usec = 0
 
-	_ = unix.SetsockoptTimeval(socketFd, unix.SOL_SOCKET, unix.SO_RCVTIMEO, &timeout)
-	_ = unix.SetsockoptTimeval(socketFd, unix.SOL_SOCKET, unix.SO_SNDTIMEO, &timeout)
+	for _, opt := range []int{unix.SO_RCVTIMEO, unix.SO_SNDTIMEO} {
+		if err := unix.SetsockoptTimeval(socketFd, unix.SOL_SOCKET, opt, &timeout); err != nil {
+			return fmt.Errorf("protect socket deadline: %w", err)
+		}
+	}
 
 	err = unix.Connect(socketFd, &unix.SockaddrUnix{Name: path})
 	if err != nil {
 		return fmt.Errorf("failed to connect: %w", err)
 	}
 
-	err = unix.Sendmsg(socketFd, nil, unix.UnixRights(fd), nil, 0)
+	err = unix.Sendmsg(socketFd, []byte{1}, unix.UnixRights(fd), nil, 0)
 	if err != nil {
 		return fmt.Errorf("failed to send: %w", err)
 	}
 
-	dummy := []byte{1}
+	dummy := []byte{0}
 	n, err := unix.Read(socketFd, dummy)
 	if err != nil {
 		return fmt.Errorf("failed to receive: %w", err)
 	}
-	if n != 1 {
-		return fmt.Errorf("socket closed unexpectedly")
+	if n != 1 || dummy[0] != 1 {
+		return fmt.Errorf("VPN protection not acknowledged")
 	}
 	return nil
 }

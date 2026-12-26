@@ -175,7 +175,7 @@
     <string name="strategy_action_unconfirmed">暫未確認操作成功，請重試。</string>
     <string name="strategy_badge_active">使用中</string>
     <string name="strategy_badge_pinned">已鎖定</string>
-    <string name="strategy_latency_ms">%d 毫秒</string>
+    <string name="strategy_latency_ms">%d ms</string>
     <string name="strategy_untested">未檢查</string>
     <string name="strategy_time_never">尚未檢查</string>
     <string name="strategy_time_just_now">剛剛</string>
@@ -250,6 +250,13 @@
     <string name="rr_protocol">協議</string>
     <string name="rr_inbound">入站標籤</string>
     <string name="rr_ip_version">IP 版本</string>
+    <string name="rr_dns_server">DNS 解析器</string>
+    <string name="rr_dns_server_default_direct">跟隨預設（直連 DNS）</string>
+    <string name="rr_dns_server_local">系統 DNS（dns-local）</string>
+    <string name="rr_dns_server_default_proxy">跟隨預設（FakeDNS）</string>
+    <string name="rr_dns_server_default_proxy_remote">跟隨預設（遠端 DNS）</string>
+    <string name="rr_dns_server_remote">遠端 DNS（dns-remote）</string>
+    <string name="rr_dns_server_ineligible_summary">%1$s（僅對網域、網域規則集或僅應用規則生效）</string>
     <string name="rr_ip_is_private">私有 IP</string>
     <string name="rr_source_ip_is_private">私有源 IP</string>
     <string name="rr_invert">反轉匹配結果</string>

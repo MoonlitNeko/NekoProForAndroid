@@ -511,6 +511,7 @@ type cachedUrlTestClient struct {
 	client    *http.Client
 	warmed    bool
 	lastUsed  time.Time
+	leafTag   string
 }
 
 type BoxInstance struct {
@@ -681,6 +682,19 @@ func newSingBoxInstance(config string, localTransport LocalDNSTransport, platfor
 		log.Printf("URLTestTrace goId=%d stage=parse-config ok elapsed=%s", diagnosticID, time.Since(createStarted))
 	}
 
+	// Validate references before compatibility cleanup can drop a rule,
+	// clear an explicit default or manufacture a direct outbound.
+	if err = validateReferences(&options); err != nil {
+		cancel()
+		return nil, fmt.Errorf("invalid configuration: %w", err)
+	}
+	if !platformLog {
+		if err = isolateTestOptions(&options); err != nil {
+			cancel()
+			return nil, err
+		}
+	}
+
 	// 全协议出站安全清洗：全面防范各协议特定字段冲突与非法参数（如 AnyTLS/Naive 不支持 TFO、
 	// Hysteria2 空密码 obfs、TUIC stream/relay 冲突、WireGuard detour/listen_port 冲突、Snell 缺失版本等），
 	// 无论上层配置或自定义 JSON 如何输入，彻底杜绝内核出站初始化阶段产生致命异常中断服务。
@@ -703,7 +717,7 @@ func newSingBoxInstance(config string, localTransport LocalDNSTransport, platfor
 			return nil, fmt.Errorf("prepare geo rule-sets: %v", err)
 		}
 		if platformLog {
-			managed, err = prepareManagedRules(options.Route.RuleSet)
+			managed, err = prepareRuntimeRules(&options, config)
 			if err != nil {
 				cancel()
 				return nil, fmt.Errorf("remote rule files: %w", err)
@@ -918,6 +932,7 @@ func (b *BoxInstance) Close() (err error) {
 	// clear main instance
 	if mainInstance == b {
 		mainInstance = nil
+		goServeBoxProxy(nil)
 		goServeProtect(false)
 	}
 
@@ -994,6 +1009,7 @@ func (b *BoxInstance) Wake() {
 func (b *BoxInstance) SetAsMain() {
 	mainInstance = b
 	goServeProtect(true)
+	goServeBoxProxy(b)
 }
 
 func (b *BoxInstance) SetV2rayStats(outbounds string) {
@@ -1123,7 +1139,7 @@ func manualCheckTimeout(memberCount int) time.Duration {
 	if memberCount <= 0 {
 		return 20 * time.Second
 	}
-	waves := (memberCount + 7) / 8
+	waves := (memberCount + 3) / 4
 	if waves < 1 {
 		waves = 1
 	}
@@ -1162,7 +1178,11 @@ func (b *BoxInstance) PinGroupOutbound(groupTag, memberTag string) bool {
 	if ctrl == nil {
 		return false
 	}
-	return ctrl.PinOutbound(memberTag)
+	ok := ctrl.PinOutbound(memberTag)
+	if ok && memberTag != autoselect.ClearLearnedControlTag {
+		b.resetUrlTestClients()
+	}
+	return ok
 }
 
 func (b *BoxInstance) resetStatefulUDPTransports() {
@@ -1197,31 +1217,31 @@ func (b *BoxInstance) resetStatefulUDPTransports() {
 }
 
 type activeConnectionItem struct {
-	ID            string   `json:"id"`
-	Network       string   `json:"network"`
-	Protocol      string   `json:"protocol"`
-	Host          string   `json:"host"`
-	Port          int      `json:"port"`
-	Inbound       string   `json:"inbound"`
-	InboundType   string   `json:"inboundType"`
-	SourceIP      string   `json:"sourceIP"`
-	SourcePort    int      `json:"sourcePort"`
-	DestinationIP string   `json:"destinationIP"`
-	IpVersion     string   `json:"ipVersion"`
-	PackageName   string   `json:"packageName"`
-	ProcessPath   string   `json:"processPath"`
-	Uid           int32    `json:"uid"`
-	Rule          string   `json:"rule"`
-	Chains        []string `json:"chains"`
-	Outbound      string   `json:"outbound"`
-	OutboundType  string   `json:"outboundType"`
-	Upload        int64    `json:"upload"`
-	Download      int64    `json:"download"`
-	StartMs       int64    `json:"startMs"`
-	ClosedMs      int64    `json:"closedMs"`
-	Active        bool     `json:"active"`
-	StrategyGroup string   `json:"strategyGroup,omitempty"`
-	StrategyMember string  `json:"strategyMember,omitempty"`
+	ID             string   `json:"id"`
+	Network        string   `json:"network"`
+	Protocol       string   `json:"protocol"`
+	Host           string   `json:"host"`
+	Port           int      `json:"port"`
+	Inbound        string   `json:"inbound"`
+	InboundType    string   `json:"inboundType"`
+	SourceIP       string   `json:"sourceIP"`
+	SourcePort     int      `json:"sourcePort"`
+	DestinationIP  string   `json:"destinationIP"`
+	IpVersion      string   `json:"ipVersion"`
+	PackageName    string   `json:"packageName"`
+	ProcessPath    string   `json:"processPath"`
+	Uid            int32    `json:"uid"`
+	Rule           string   `json:"rule"`
+	Chains         []string `json:"chains"`
+	Outbound       string   `json:"outbound"`
+	OutboundType   string   `json:"outboundType"`
+	Upload         int64    `json:"upload"`
+	Download       int64    `json:"download"`
+	StartMs        int64    `json:"startMs"`
+	ClosedMs       int64    `json:"closedMs"`
+	Active         bool     `json:"active"`
+	StrategyGroup  string   `json:"strategyGroup,omitempty"`
+	StrategyMember string   `json:"strategyMember,omitempty"`
 }
 
 func buildConnectionItem(m *trafficcontrol.TrackerMetadata, active bool) activeConnectionItem {
@@ -1323,31 +1343,31 @@ func buildConnectionItem(m *trafficcontrol.TrackerMetadata, active bool) activeC
 	}
 
 	return activeConnectionItem{
-		StrategyGroup: strategyGroup,
+		StrategyGroup:  strategyGroup,
 		StrategyMember: strategyMember,
-		ID:            m.ID.String(),
-		Network:       network,
-		Protocol:      strings.TrimSpace(m.Metadata.Protocol),
-		Host:          host,
-		Port:          int(m.Metadata.Destination.Port),
-		Inbound:       inbound,
-		InboundType:   inboundFull,
-		SourceIP:      sourceIP,
-		SourcePort:    int(m.Metadata.Source.Port),
-		DestinationIP: destIP,
-		IpVersion:     ipVersion,
-		PackageName:   pkg,
-		ProcessPath:   processPath,
-		Uid:           uid,
-		Rule:          rule,
-		Chains:        chains,
-		Outbound:      m.Outbound,
-		OutboundType:  m.OutboundType,
-		Upload:        up,
-		Download:      down,
-		StartMs:       m.CreatedAt.UnixMilli(),
-		ClosedMs:      closedMs,
-		Active:        active,
+		ID:             m.ID.String(),
+		Network:        network,
+		Protocol:       strings.TrimSpace(m.Metadata.Protocol),
+		Host:           host,
+		Port:           int(m.Metadata.Destination.Port),
+		Inbound:        inbound,
+		InboundType:    inboundFull,
+		SourceIP:       sourceIP,
+		SourcePort:     int(m.Metadata.Source.Port),
+		DestinationIP:  destIP,
+		IpVersion:      ipVersion,
+		PackageName:    pkg,
+		ProcessPath:    processPath,
+		Uid:            uid,
+		Rule:           rule,
+		Chains:         chains,
+		Outbound:       m.Outbound,
+		OutboundType:   m.OutboundType,
+		Upload:         up,
+		Download:       down,
+		StartMs:        m.CreatedAt.UnixMilli(),
+		ClosedMs:       closedMs,
+		Active:         active,
 	}
 }
 
@@ -1884,32 +1904,54 @@ func urlTest(ctx context.Context, instance *BoxInstance, link string, timeout in
 	}
 
 	gen := instance.urlTestGen.Load()
+	currentLeafTag := ""
+	if !instance.isURLTest {
+		currentLeafTag = resolveRealTag(instance.Outbound(), outbound, "tcp")
+	}
 
-	// 同节点短时保活快速通道：45s 内复用已预热的长连接，单次 GET 1-RTT 返回
+	// 同节点短时保活快速通道：45s 内复用已预热的长连接（且底层真实出口节点未变化），单次 GET 1-RTT 返回
 	if !instance.isURLTest {
 		instance.urlTestMu.Lock()
 		cached := instance.urlTestClients[hostKey]
 		var hitClient *cachedUrlTestClient
-		if cached != nil && cached.warmed && time.Since(cached.lastUsed) < 45*time.Second {
+		var staleClient *cachedUrlTestClient
+		if cached != nil && cached.leafTag != currentLeafTag {
+			delete(instance.urlTestClients, hostKey)
+			staleClient = cached
+		} else if cached != nil && cached.warmed && cached.leafTag == currentLeafTag && time.Since(cached.lastUsed) < 45*time.Second {
 			hitClient = cached
 		}
 		instance.urlTestMu.Unlock()
+		if staleClient != nil && staleClient.transport != nil {
+			staleClient.transport.CloseIdleConnections()
+		}
 
 		if hitClient != nil {
 			lat, reused, err := doUrlTestProbe(ctx, hitClient.client, link, reqTimeout)
 			if err == nil {
-				instance.urlTestMu.Lock()
-				if instance.urlTestGen.Load() == gen && instance.urlTestClients[hostKey] == hitClient {
-					hitClient.lastUsed = time.Now()
+				if !reused {
+					// 空闲连接已失效并刚刚重建了新连接，再补发一次纯 1-RTT 测量
+					lat2, _, err2 := doUrlTestProbe(ctx, hitClient.client, link, reqTimeout)
+					if err2 == nil {
+						lat = lat2
+					}
 				}
-				instance.urlTestMu.Unlock()
-				if reused {
-					return lat, nil
-				}
-				// 空闲连接已失效并刚刚重建了新连接，再补发一次纯 1-RTT 测量
-				lat2, _, err2 := doUrlTestProbe(ctx, hitClient.client, link, reqTimeout)
-				if err2 == nil {
-					return lat2, nil
+				leafTagAfter := resolveRealTag(instance.Outbound(), outbound, "tcp")
+				if instance.urlTestGen.Load() == gen && leafTagAfter == currentLeafTag {
+					instance.urlTestMu.Lock()
+					if instance.urlTestGen.Load() == gen && instance.urlTestClients[hostKey] == hitClient {
+						hitClient.lastUsed = time.Now()
+					}
+					instance.urlTestMu.Unlock()
+				} else {
+					instance.urlTestMu.Lock()
+					if instance.urlTestClients[hostKey] == hitClient {
+						delete(instance.urlTestClients, hostKey)
+					}
+					instance.urlTestMu.Unlock()
+					if hitClient.transport != nil {
+						hitClient.transport.CloseIdleConnections()
+					}
 				}
 				return lat, nil
 			}
@@ -1934,34 +1976,39 @@ func urlTest(ctx context.Context, instance *BoxInstance, link string, timeout in
 	}
 
 	pass2Ms, _, err2 := doUrlTestProbe(ctx, client, link, reqTimeout)
+	measured := pass1Ms
+	if err2 == nil {
+		measured = pass2Ms
+	}
 	if !instance.isURLTest {
-		instance.urlTestMu.Lock()
+		leafTagAfter := resolveRealTag(instance.Outbound(), outbound, "tcp")
 		stored := false
-		if instance.urlTestGen.Load() == gen {
-			if instance.urlTestClients == nil {
-				instance.urlTestClients = make(map[string]*cachedUrlTestClient)
+		if instance.urlTestGen.Load() == gen && leafTagAfter == currentLeafTag {
+			instance.urlTestMu.Lock()
+			if instance.urlTestGen.Load() == gen {
+				if instance.urlTestClients == nil {
+					instance.urlTestClients = make(map[string]*cachedUrlTestClient)
+				}
+				if prev := instance.urlTestClients[hostKey]; prev != nil && prev.transport != nil {
+					prev.transport.CloseIdleConnections()
+				}
+				instance.urlTestClients[hostKey] = &cachedUrlTestClient{
+					transport: transport,
+					client:    client,
+					warmed:    true,
+					lastUsed:  time.Now(),
+					leafTag:   currentLeafTag,
+				}
+				stored = true
 			}
-			if prev := instance.urlTestClients[hostKey]; prev != nil && prev.transport != nil {
-				prev.transport.CloseIdleConnections()
-			}
-			instance.urlTestClients[hostKey] = &cachedUrlTestClient{
-				transport: transport,
-				client:    client,
-				warmed:    true,
-				lastUsed:  time.Now(),
-			}
-			stored = true
+			instance.urlTestMu.Unlock()
 		}
-		instance.urlTestMu.Unlock()
 		if !stored {
 			transport.CloseIdleConnections()
 		}
 	}
 
-	if err2 == nil {
-		return pass2Ms, nil
-	}
-	return pass1Ms, nil
+	return measured, nil
 }
 
 // urlTestDirect 为直连测速：同样采用两阶段 Keep-Alive 探测纯 RTT。
@@ -2031,16 +2078,49 @@ func urlTestDirect(client *http.Client, link string) (int32, error) {
 	return latency, nil
 }
 
-var protectCloser io.Closer
+var (
+	localServersMu sync.Mutex
+	protectCloser  io.Closer
+	boxProxyCloser io.Closer
+)
 
 func goServeProtect(start bool) {
+	localServersMu.Lock()
+	defer localServersMu.Unlock()
 	if protectCloser != nil {
 		protectCloser.Close()
 		protectCloser = nil
 	}
 	if start {
-		protectCloser = serveProtect(GetProtectSocketPath(), func(fd int) {
-			intfBox.AutoDetectInterfaceControl(int32(fd))
+		protectCloser = serveProtect(GetProtectSocketPath(), func(fd int) error {
+			if intfBox == nil {
+				return errors.New("no VPN callback")
+			}
+			return intfBox.AutoDetectInterfaceControl(int32(fd))
 		})
+	}
+}
+
+func goServeBoxProxy(b *BoxInstance) {
+	localServersMu.Lock()
+	defer localServersMu.Unlock()
+	if boxProxyCloser != nil {
+		_ = boxProxyCloser.Close()
+		boxProxyCloser = nil
+	}
+	if b != nil {
+		path := GetBoxProxySocketPath()
+		if path != "" {
+			boxProxyCloser = serveBoxProxy(path, func(ctx context.Context, network string, dest M.Socksaddr) (net.Conn, error) {
+				if b.Box == nil || mainInstance != b {
+					return nil, errors.New("box not running")
+				}
+				outbound := b.Outbound().Default()
+				if outbound == nil {
+					return nil, errors.New("no default outbound")
+				}
+				return outbound.DialContext(ctx, network, dest)
+			})
+		}
 	}
 }

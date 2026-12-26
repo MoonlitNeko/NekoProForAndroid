@@ -1,5 +1,169 @@
 # OwnBox for Android 更新日志 (Changelog)
 
+# OwnBox for Android v26.12.12.60-preview
+
+## 修复自定义路由之间看不到已引用规则集的问题（#146）
+
+- **跨路由复用**　新建或编辑路由时，「我的/已导入」会汇总手动导入的条目和已保存路由中引用的远程地址与本地规则集。即使导入列表曾被清空，也能找到其他路由仍在使用的条目，无需重新粘贴链接。
+- **保留当前选择**　同一条目只显示一次，保留不同地址参数和指定的 IP、域名类型。「已选择」仍只显示当前路由的选择，其他路由使用的条目不会自动勾选。
+- **显示引用数量**　列表和详情显示有多少条已保存的路由引用该规则集，未引用的条目单独标明。已停用的路由也计入，避免重新启用时找不到原规则集。
+- **防止误删**　移除远程地址或删除本地文件前会核对引用。仍有引用时会列出路由名称，请先到对应路由取消勾选并保存。未引用的条目仍可确认后移除。
+- **明确编辑范围**　修改远程地址时，提示同步修改会影响多少条其他路由，保留原有同步选项及默认选择。
+
+## 兼容性
+
+- 打开和搜索列表不会改写已有路由，也不会为展示这些条目发起下载。沿用原有自定义分流、DNS、策略组和远程规则集缓存逻辑。
+
+# OwnBox for Android v26.12.12.59-preview
+
+## 修复切换节点后重复下载远程规则集（#145）
+
+- 使用默认代理线路下载的 GitHub 公开规则集，在切换主节点后继续使用有效缓存。更新间隔设为 24 小时时，切换节点不会重新开始计时，也不会因为切换节点就全量下载。
+- 复用范围限于 raw.githubusercontent.com 上不带认证信息和查询参数的 HTTPS 直链（.srs 或 .json）。只改动一条规则地址时，其余未变的有效缓存仍可使用。单独指定下载线路或自定义信任设置的规则继续隔离。
+- 本次升级后可能需要首次下载一次以建立新缓存。清除远程规则缓存、手动更新以及到期自动更新仍按原有方式执行。
+
+## 新增 MASQUE 客户端节点支持（#144）
+
+- 从文件、剪贴板或订阅导入 sing-box JSON 时，可识别 endpoints 中的 masque-client，也可导入单独的客户端对象。与 WireGuard 混合导入时保留各自的节点。
+- 节点列表显示 MASQUE，可通过现有配置编辑页查看和修改 JSON。保留请求头、证书、隧道地址、路径及 HTTP 版本等参数，支持通过 URL Test 检查连接。
+- 使用官方 sing-box v1.15.0-beta.6 自带的 MASQUE 客户端，未修改内核源码。仅支持客户端，不提供账号注册或凭据。连接仍需有效的服务端配置和可用的网络线路。
+
+# OwnBox for Android v26.12.12.58-preview
+
+## 修复代理路由 DNS 解析器默认项文案显示（#143）
+
+- **默认项文案随实际 FakeDNS 状态如实显示**：自定义路由编辑页复用 `shouldUseFakeDns` 判断当前是否真正启用 FakeDNS（同时覆盖全局关闭 FakeDNS 与仅代理模式），代理/指定节点规则的默认项在 FakeDNS 生效时显示 `跟随默认（FakeDNS）`，未生效时显示 `跟随默认（远程 DNS）`。
+- **保持界面结构一致与配置不丢失**：不隐藏、不置灰下拉项，也不清空用户已保存的 `dns-remote` 选项，重新开启 FakeDNS 后配置依然生效。
+- **兼容性说明**：0 底层路由/DNS 逻辑改动，0 数据库改动；本次沿用官方 sing-box v1.15.0-beta.6，未修改官方内核源码。
+
+# OwnBox for Android v26.12.12.57-preview
+
+## 支持单条自定义路由按出站隔离指定 DNS 解析器（#143）
+
+- **单条自定义路由可选 DNS 解析器**：在自定义路由编辑页默认折叠的「高级选项」内新增「DNS 解析器」下拉项，按出站严格隔离可选项：绕过（直连）规则仅可选 `跟随默认（直连 DNS）` / `系统 DNS（dns-local）`，代理或指定节点规则仅可选 `跟随默认（跟随 FakeDNS）` / `远程 DNS（dns-remote）`，拦截与非路由动作自动隐藏，满足国内直连 CDN 调度与 DDNS 刷新分工及个别海外域名绕过 FakeIP 的需求。
+- **三层防泄漏与顺位保护**：切换出站时自动清空不匹配的 `dns_server`；保存校验拦截跨出站或非法值；`ConfigBuilder` 生成层强制执行白名单兜底并剥离写入 `route.rules` 的私有键；同步修正 `firstDirectDnsIdx` 顺位识别，确保 `dns-local` 直连规则不会顶乱落地 IP 探测顺序。
+- **防呆提示与完全兼容**：当规则不含域名、域名规则集或非仅应用规则时，界面自动标注适用范围提示；字段复用现有 `RuleEntity.config` JSON，0 数据库迁移，100% 兼容老版本与 WebDAV 备份。
+- **兼容性说明**：默认留空（跟随现有行为），智能分流模式不受影响；本次沿用官方 sing-box v1.15.0-beta.6，未修改官方内核源码。
+
+# OwnBox for Android v26.12.12.56-preview
+
+## 修复唤醒锁 Wi-Fi 保活并补充电池优化引导
+
+- **升级 Android 10+ Wi-Fi 保活锁并统一释放生命周期**：将 `VpnService` 原先使用的已废弃 `WIFI_MODE_FULL_HIGH_PERF` 在 Android 10（API 29）及以上升级为 `WIFI_MODE_FULL_LOW_LATENCY`（异常时自动回退旧模式）；抽取 `WakeLockHelper` 统一管理 CPU 与 Wi-Fi 唤醒锁的防重入获取及安全释放，补全 `ProxyService` 的 Wi-Fi 锁与 `BaseService.lateInit()`、`killProcesses()`、`onDestroy()` 释放链路，避免重复申请泄漏或异常退出报错。
+- **优化「获取唤醒锁」说明并补充电池优化引导**：保留原开关标题不变，更新多语言说明为清晰的息屏持续保活与耗电提示；开启开关时若尚未加入系统「忽略电池优化」，自动弹窗引导一键跳转设置（含多层 Intent 回退兼容不同 ROM）。
+- **兼容性说明**：0 新增开关，默认保持关闭；本次沿用官方 sing-box v1.15.0-beta.6，未修改官方内核源码。
+
+# OwnBox for Android v26.12.12.55-preview
+
+## 优化域名型直连与订阅 DNS 的静态引导解析（#143）
+
+- **直连与订阅 DNS 优先复用 `DNS Hosts`**：此前 `dns-direct` 固定使用系统 DNS（`dns-local`）解析域名型直连加密 DNS（如 `quic://dns.alidns.com`、`https://doh.pub/dns-query` 或自定义域名），未复用已有的内置静态引导表与用户「DNS Hosts」。现统一由 `resolveDnsServerDomainResolver` 按当前 IPv6 模式自动匹配 `dns-hosts`（`dns-direct`、`dns-remote` 与订阅自定义 DNS `dns-sub-*` 均走同一逻辑），仅在未命中或无兼容地址族（如纯 IPv6 网络下仅有 IPv4 映射）时安全回退至 `dns-local` / `dns-direct`。
+- **统一 DNS Hosts 域名大小写归一化**：自定义 `DNS Hosts` 与远程 DNS 域名查表统一按小写归一化，避免大小写混合域名无法命中静态引导。
+- **兼容性说明**：0 新增 UI 设置项，默认纯 IP 直连 DNS（`https://223.5.5.5/dns-query`）行为保持不变。
+
+本次沿用官方 sing-box v1.15.0-beta.6，未修改官方内核源码。
+
+# OwnBox for Android v26.12.12.54-preview
+
+## 修复 Reality/AnyTLS 兼容解析与测速面板旋转消失
+
+- **增强 VLESS Reality 握手自适应回退与指纹别名兼容**：在保留首包优先路径的前提下，支持对握手子预算超时（如部分移动网络丢弃大包 `X25519MLKEM768` ClientHello）自动回退至紧凑模式并记忆节点策略；对无 MLKEM 的 uTLS 指纹（如 `ios`/`edge`/`android`/`qq`/`360`/`randomized`）或旧 `ClientVer` 在遭遇 `reality verification failed` 时自动切换至携带 `X25519MLKEM768` 与新版 `ClientVer (26.10.0)` 的 Chrome 握手；同时兼容归一化 `chrome120`/`firefox120`/`safari16`/`*_auto` 等常见指纹别名，并补充 `MlkemEcdhe` 密钥兜底。
+- **修复 Clash YAML 纯数字字段被类型转换问题**：解析 Clash 订阅时强制保护 `short-id`、`password`、`uuid`、`public-key`、`sni` 等字符串字段为原始文本（保留空值 `null` 与 `port`/`skip-cert-verify`/`support-x25519mlkem768` 等非字符串字段语义），避免未加引号的纯数字或科学计数法 `short-id`（如 `01234567`、`1234e5`）丢失前导零或变形。
+- **补全 AnyTLS 链接与 Clash YAML 解析**：修复 `anytls://` 链接密码包含冒号 `:` 时被截断的问题，兼容 `peer`/`servername`、`allowInsecure`/`skip-cert-verify`、`alpn`、`fingerprint` 别名及导出回环；Clash YAML `anytls` 补充 `servername`、`reality-opts` 嵌套块解析与 `global-client-fingerprint` 回填。
+- **修复屏幕旋转时测速悬浮窗消失（#142）**：将 `LatencyTest` 从 `ConfigurationFragment` 内部类解耦为宿主无关会话控制器，横竖屏翻转重建主页后自动无缝恢复进行中或已完成（含已冻结用时与展开状态）的测速悬浮面板；后台测速再次点击同分组直接召回面板不再误杀重测；横屏/宽屏下限制面板最大宽度为 `560dp` 并水平居中。
+
+本次沿用官方 sing-box v1.15.0-beta.6，未修改官方内核源码。
+
+# OwnBox for Android v26.12.12.53-preview
+
+## 跟进官方 sing-box 内核至 v1.15.0-beta.6
+
+- **升级官方内核**：将内置官方 `sing-box` 内核从 `v1.15.0-beta.5` 升级至 `v1.15.0-beta.6`（同步更新 `sing-tailscale` / `sing-ffi` 依赖）。
+- **上游安全与稳定性修复**：包含 Clash API 与 Web Bridge 的 WebSocket Origin 安全校验（OwnBox 默认未限制 `access_control_allow_origin`，默认按 `*` 放行，兼容现有外部面板与 WebView）、Tailscale 控制通道 `TLSConfig.Clone()` 并发安全修复，以及 SSM API 用户列表稳定排序修复。
+- **兼容性说明**：与 `v1.15.0-beta.5` 相比无配置或接口破坏性变更，0 官方内核源码修改，0 UI 改动。
+
+本次沿用官方 sing-box v1.15.0-beta.6，未修改官方内核源码。
+
+# OwnBox for Android v26.12.12.52-preview
+
+## 解耦底栏即时测速与策略组内部延迟统计
+
+- **移除底栏单次测速回写策略组延迟**：点击主页底栏握手延迟（`StatsBar` -> `Libcore.urlTest()`）不再把单次瞬时延迟回写进 `AutoSelect`、`URLTest` 和 `LoadBalance` 的成员延迟、检测时间戳、历史缓存与本地持久化状态，避免偶发抖动打乱策略组同轮排名或干扰选路与容差切换决策。
+- **保留切换后缓存失效保护**：保留 `urlTest()` 按真实叶子节点 `leafTag` 绑定长连接缓存及策略组切换/锁定后立即淘汰旧连接的机制，确保底栏测速仍始终指向当前实际出口；顶部策略横幅、策略组卡片与「自动选择统计」统一只展示策略组本轮测评结果。
+- **清理冗余刷新触发**：底栏测速完成后不再触发 `refreshActiveStrategyStatus()`，并移除无用的 `RecordExternalLatency`、`ExternalLatencyRecorder`、`SameProbeHost` 等接口。
+
+本次沿用官方 sing-box v1.15.0-beta.5，未修改官方内核源码。
+
+# OwnBox for Android v26.12.12.51-preview
+
+## 修复未连接 VPN 时部分机型测速误报 protect_path 不可用与测速监听泄漏
+
+- **修复断开 VPN 时误判 `protect_path` 失败**：在部分 Android 17 / ColorOS 多网卡或存在其他 VPN 通道的设备上，`ConnectivityManager.allNetworks` 会返回权限受限（`caps == null`）的底层网络或非 OwnBox 的 VPN，导致 `maySkipProtect()` 误判为 OwnBox 自身 VPN 正在运行，进而使未连接状态下的节点延迟测试、工具箱直连检测与 Hysteria 2 证书指纹获取全部秒报 `protect fd via protect_path: failed to connect: no such file or directory`。现改用由 `:bg` 进程 `VpnService` 在 TUN 活跃期间持有的跨进程内核文件锁（`OwnBoxVpnLease`）结合 OwnBox 自身服务状态进行精准判断，保留运行期防回环保护并在 `:bg` 异常退出后由内核自动释放锁以实现自愈。
+- **修复测速结束后默认网络监听器泄漏**：`interfaceMonitor` 跨 JNI 传入 Kotlin 时每次生成不同的 gomobile 代理对象，导致 `DefaultNetworkListener.stop()` 无法移除已关闭的测速监听并在后台持续残留回调。现为 `InterfaceUpdateListener` 增加稳定 `MonitorId()` 与关闭拦截标志，改为按稳定 ID 注册/注销监听并在关闭后屏蔽延迟回调。
+
+本次沿用官方 sing-box v1.15.0-beta.5，未修改官方内核源码。
+
+# OwnBox for Android v26.12.12.50-preview
+
+## 精简自定义路由模式下的冗余与冲突内置规则
+
+感谢 @Jamfly 在 [#141](https://github.com/Own716/OwnBoxForAndroid/issues/141) 中反馈的详细排查结果。
+
+- **按需生成 DNS 隔离规则与 bootstrap hosts**：自定义路由模式下，顶部不再硬编码注入未使用的国内外公共 DNS 域名/IP 清单（`dns.google`、`1.1.1.1`、`8.8.8.8`、`dns.alidns.com`、`223.5.5.5` 等），也不再塞入未使用的内置 `dns-hosts`；改为仅针对当前实际生效的直连/远程 DNS 与分组解析器动态生成防环路规则，避免提前截胡用户自定义分流或测试流量（智能分流模式保留原有公共 DNS 保护清单不变）。
+- **自定义模式移除末尾硬编码 Telegram IP 兜底规则**：仅在智能分流模式下保留末尾的 Telegram DC IP 段兜底走主代理；自定义路由模式不再暗中追加该规则，同时保留顶部 `sniff` 中跳过 Telegram 纯 IP 嗅探等待的豁免逻辑。
+- **统一组播网段处理策略**：从顶部本地回环直连规则中移除 `224.0.0.0/4`，并将 `224.0.0.0/3`、`ff00::/8` 的拦截规则统一前移至用户规则之前，消除“前放行、后拦截”的逻辑冲突；开启「绕过局域网」时组播本来就不经 TUN，不影响投屏与 mDNS。
+
+# OwnBox for Android v26.12.12.49-preview
+
+## 贡献者主页与订阅 User-Agent 修复
+
+- 「关于」页面统一使用在线贡献者名单，安装包同步收录当前 27 人。离线时优先读取上次成功更新的名单，首次离线打开时使用内置名单。
+- 点按贡献者头像，可从详情弹窗访问对方的 GitHub 或 Telegram 个人主页。未提供账号的贡献者仅展示详情。
+- 修复应用重启或升级后，已保存的订阅 User-Agent 被改回默认值的问题。自定义内容在预设列表中显示为「自定义」。
+- 仅在勾选「同时更新所有已保存的订阅」时批量修改未锁定的订阅。已锁定的订阅保留独立设置，跟随默认值的订阅不再在启动时被写入固定值。
+
+# OwnBox for Android v26.12.12.48-preview
+
+## 修复禁用混合入站时无法通过代理更新订阅及 Hy2 重复节点误拦问题
+
+- 修复 VPN 模式下开启「禁用混合入站（仅使用 TUN）」后，主进程通过代理更新订阅必报 `required proxy unavailable` 的问题：在 `:bg` 进程增加仅限本应用访问（`0600` 权限与同 UID `SO_PEERCRED` 校验）的私有 Unix Domain Socket 代理桥接至当前节点默认出站，不监听任何本地 TCP 端口，同时保持「仅代理」模式严格失败闭合（绝不静默回退直连），并避免代理节点拨号失败时被误判为代理监听不可用而回退直连。同步让资源文件、规则集、DNS 检测等主进程 `tryProxyOutbound()` 调用在纯 TUN 模式下正常经代理通道访问。
+- 修复 `Hy2PinPolicy` 对同地址/端口/SNI 重复 Hysteria 2 节点的过度拦截：唯一配对时跳过已配对项并支持指纹一致匹配；对升级自旧版（`LEGACY`）且新订阅仍下发相同指纹的节点平滑过渡，不误报「多个 Hy2 节点地址相同，无法确认手动指纹归属」；对信任配置完全一致且数量未扩张的重复受保护节点允许一对一保留原指纹，同时保留真正存在不同手动指纹冲突时的保护阻断。
+
+# OwnBox for Android v26.12.12.47-preview
+
+## 修复分应用代理与路由应用选择搜不到部分系统组件的问题
+
+- 「分应用代理」和「路由规则 → 选择应用」的列表数据源不再强制要求包声明 `INTERNET` 权限：开启「显示系统应用」后，可正常搜索和勾选未直接声明联网权限的系统组件（如 ColorOS 的 `com.oplus.nas`「网络服务」及 `com.oplus.nas.*` 子组件）；同时过滤纯资源覆层（RRO）与 APEX 容器，避免无意义条目刷屏。
+- 保留仅供自动选择与智能分流使用的 `installedPackages`（`INTERNET` + `android`）视图，避免将无联网权限的厂商系统组件误纳入一键自动选择或智能分流规则。
+- 优化系统包列表拉取异常时的分级回退逻辑（防止 Binder 超限降级到 `flags=0` 后权限字段为空而吞掉应用），并对齐 `VpnService` 根 UID 绕过回退路径的过滤口径。
+- 搜索应用时自动去除关键词首尾空格，保存勾选时保留未在当前列表展示的自定义/导入包名，避免再次勾选其他应用时被静默删除；同时修复「路由规则 → 选择应用」冷启动加载顺序导致已选状态回显不稳定的问题。
+
+# OwnBox for Android v26.12.12.46-preview
+
+## Hysteria 2 证书指纹、订阅更新与连接稳定性
+
+- 在 Hysteria 2 节点编辑页新增「获取」按钮。通过 QUIC 读取服务器证书的 SHA-256 指纹，核对后可填入编辑页，保存节点后生效。首次获取请向服务提供方核对，尤其是在证书校验失败时。
+- 导入或更新订阅时读取订阅自带的指纹。没有指纹的节点不会被逐个探测，订阅更新会保护手动设置的指纹。分组列表、分组设置和订阅管理均不增加批量获取入口。
+- 修复指定代理不可用时订阅请求可能意外直连，以及跨站重定向可能携带原站身份信息的问题。加强订阅解析及规则缓存校验，减少更新失败时覆盖原有配置的风险。
+- 修复极端延迟下策略组可能误切换的问题，保留上一版的节点锁定、实际出口测速与延迟同步逻辑。
+- 修复旧版 Android 上分组页面的滚动兼容问题，完善数据库异常恢复、备份还原及无效配置提示。
+
+本次沿用官方 sing-box v1.15.0-beta.5，未修改官方内核源码。
+
+# OwnBox for Android v26.12.12.45-preview
+
+## 修复策略组切换或锁定后底部延迟测错旧节点及多处延迟不同步
+
+- 修复底部 IP/延迟状态栏 `urlTest` 长连接缓存未绑定底层实际出口节点的问题：现在按真实叶子节点 `leafTag` 绑定并校验缓存，并在策略组手动锁定/解除锁定（`PinGroupOutbound`）或自动切换成员节点时立即淘汰旧连接，避免切换后继续复用旧节点隧道、出现「IP 已切到新节点但延迟仍是旧节点」的现象。
+- 优化策略组自动选择测速准确性：在 `ProbeOutbound` 中接入 `httptrace` 复用校验并分离预热与二阶段测量超时（若阶段二未复用长连接则补发一次纯 1-RTT 测量），将全组延迟并发探测降至 4 路（失败重试 2 路）以减少移动网络下的并发干扰，并在手动锁定成员后异步单测一次刷新快照延迟（不影响全组定时检查节奏）。
+- 打通实测延迟回写与界面同步：底部状态栏实测 1-RTT 延迟在宿主域名一致时自动回写当前活跃/锁定策略组成员；主界面顶部策略横幅、策略组列表卡片与底部状态栏同步更新并统一延迟单位为 `ms`（含简/繁体中文），同时修正启动恢复历史缓存延迟时误累加 `checkCount` 检查次数的问题。
+
+# OwnBox for Android v26.12.12.44-preview
+
+## 贡献者全员随机排序
+
+- 「关于」页贡献者改为全员随机排序，不再固定前 6 位位置；每次打开或刷新顺序随机。其他界面与逻辑不变。
+
 # OwnBox for Android v26.12.12.43-preview
 
 ## 修复快捷开关实况通知地区误判与多出口归属抖动

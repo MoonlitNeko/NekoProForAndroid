@@ -386,14 +386,14 @@ class MainActivity : ThemedActivity(),
             val brands = listOf(binding.drawerBrand, binding.drawerBrandBlack)
             fun applyTitle() {
                 val t = DataStore.customTitle
-                brands.forEach { it.text = if (t.isNotBlank()) t else "🎅 NekoPro ❄️ 🎄" }
+                brands.forEach { it.text = if (t.isNotBlank()) t else "NekoPro" }
             }
             applyTitle()
             brands.forEach { brand ->
                 brand.setOnLongClickListener {
                     val input = android.widget.EditText(this).apply {
                         setText(DataStore.customTitle)
-                        hint = "🎅 NekoPro ❄️ 🎄"
+                        hint = "NekoPro"
                     }
                     MaterialAlertDialogBuilder(this)
                         .setTitle("自定义标题")
@@ -408,9 +408,6 @@ class MainActivity : ThemedActivity(),
                 }
             }
         }
-        // 🎄 Christmas snowfall overlay (non-touchable, on top)
-        binding.root.addView(SnowfallView(this), ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         applyBottomBarLayoutStyle()
         currentMainFragment =
             supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment

@@ -137,8 +137,7 @@ func prepareRemoteRuleSets(ruleSets []option.RuleSet) error {
 		}
 		// A native client or parameterized outbound owns both the fetch and
 		// bootstrap. Do not seed it from an unrelated legacy tag-only path.
-		if len(rs.RemoteOptions.DownloadDetour.Parameters) > 0 ||
-			(rs.RemoteOptions.HTTPClient != nil && !rs.RemoteOptions.HTTPClient.IsEmpty()) {
+		if rs.RemoteOptions.HTTPClient != nil && !rs.RemoteOptions.HTTPClient.IsEmpty() {
 			continue
 		}
 		if rs.RemoteOptions.InitialPath != "" {

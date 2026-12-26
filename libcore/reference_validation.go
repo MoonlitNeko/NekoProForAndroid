@@ -75,11 +75,11 @@ func validateReferences(o *option.Options) error {
 	dial := func(source, path string, input any) error {
 		if wrapper, ok := input.(option.DialerOptionsWrapper); ok {
 			d := wrapper.TakeDialerOptions()
-			if err := check(d.Detour.Tag, path+".detour"); err != nil {
+			if err := check(d.Detour, path+".detour"); err != nil {
 				return err
 			}
-			if source != "" && d.Detour.Tag != "" {
-				deps[source] = append(deps[source], d.Detour.Tag)
+			if source != "" && d.Detour != "" {
+				deps[source] = append(deps[source], d.Detour)
 			}
 			if d.DomainResolver != nil {
 				return server(d.DomainResolver.Server, path+".domain_resolver")
@@ -91,7 +91,7 @@ func validateReferences(o *option.Options) error {
 		if err := dial(tagOrIndex(ep.Tag, i), fmt.Sprintf("endpoints[%d]", i), ep.Options); err != nil {
 			return err
 		}
-		if wg, ok := ep.Options.(*option.WireGuardEndpointOptions); ok && wg.ListenPort != 0 && wg.Detour.Tag != "" {
+		if wg, ok := ep.Options.(*option.WireGuardEndpointOptions); ok && wg.ListenPort != 0 && wg.Detour != "" {
 			return fmt.Errorf("endpoints[%d].listen_port conflicts with detour", i)
 		}
 	}
@@ -100,11 +100,11 @@ func validateReferences(o *option.Options) error {
 		if err := dial(src, path, ob.Options); err != nil {
 			return err
 		}
-		var members []option.OutboundReference
+		var members []string
 		switch g := ob.Options.(type) {
 		case *option.SelectorOutboundOptions:
 			members = g.Outbounds
-			if g.Default.Tag != "" && sanitizeDefaultReference(g.Default, members, peer0).Tag == "" {
+			if g.Default != "" && sanitizeDefaultReference(g.Default, members, peer0) == "" {
 				return fmt.Errorf("%s.default: not a member", path)
 			}
 		case *option.URLTestOutboundOptions:
@@ -116,7 +116,7 @@ func validateReferences(o *option.Options) error {
 		case *autoselect.AutoSelectOptions:
 			members = g.Outbounds
 		case *option.DirectOutboundOptions:
-			if g.Detour.Tag != "" {
+			if g.Detour != "" {
 				return fmt.Errorf("%s.detour: direct does not support detour", path)
 			}
 			continue
@@ -128,7 +128,7 @@ func validateReferences(o *option.Options) error {
 		}
 		seen := make(map[outboundRefKey]bool)
 		for n, m := range members {
-			if strings.TrimSpace(m.Tag) == "" || !nodes[m.Tag] {
+			if strings.TrimSpace(m) == "" || !nodes[m] {
 				return fmt.Errorf("%s.outbounds[%d]: missing member", path, n)
 			}
 			key := canonicalOutboundRefKey(m, peer0)
@@ -136,7 +136,7 @@ func validateReferences(o *option.Options) error {
 				return fmt.Errorf("%s.outbounds[%d]: duplicate resolved member", path, n)
 			}
 			seen[key] = true
-			deps[src] = append(deps[src], m.Tag)
+			deps[src] = append(deps[src], m)
 		}
 	}
 	state := make(map[string]uint8)
@@ -195,7 +195,7 @@ func validateReferences(o *option.Options) error {
 	if o.Route == nil {
 		return nil
 	}
-	if err := check(o.Route.Final.Tag, "route.final"); err != nil {
+	if err := check(o.Route.Final, "route.final"); err != nil {
 		return err
 	}
 	if r := o.Route.DefaultDomainResolver; r != nil {
@@ -204,7 +204,7 @@ func validateReferences(o *option.Options) error {
 		}
 	}
 	for i, rs := range o.Route.RuleSet {
-		if err := check(rs.RemoteOptions.DownloadDetour.Tag, fmt.Sprintf("route.rule_set[%d].download_detour", i)); err != nil {
+		if err := check(rs.RemoteOptions.DownloadDetour, fmt.Sprintf("route.rule_set[%d].download_detour", i)); err != nil {
 			return err
 		}
 	}

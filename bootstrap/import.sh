@@ -278,12 +278,12 @@ patch("libcore/utls_compat.go", [
 patch("libcore/remote_rules.go", [
     ('if opt.DownloadDetour.Tag != "" || len(opt.DownloadDetour.Parameters) > 0 {',
      'if opt.DownloadDetour != "" {'),
-    ("""\tif len(opt.DownloadDetour.Parameters) > 0 {
-\t\tif managedMarker {
-\t\t\trs.RemoteOptions.InitialPath = ""
+    ("""\t\tif len(opt.DownloadDetour.Parameters) > 0 {
+\t\t\tif managedMarker {
+\t\t\t\trs.RemoteOptions.InitialPath = ""
+\t\t\t}
+\t\t\tcontinue
 \t\t}
-\t\tcontinue
-\t}
 """, ""),
     (' && len(route.Final.Parameters) == 0', ''),
     ("route.Final.Tag", "route.Final"),

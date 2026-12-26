@@ -290,6 +290,28 @@ patch("libcore/remote_rules.go", [
     ("opt.DownloadDetour.Tag", "opt.DownloadDetour"),
 ])
 
+patch("libcore/reference_validation.go", [
+    ("check(d.Detour.Tag, path+\".detour\")", "check(d.Detour, path+\".detour\")"),
+    ('if source != "" && d.Detour.Tag != "" {', 'if source != "" && d.Detour != "" {'),
+    ("deps[source] = append(deps[source], d.Detour.Tag)", "deps[source] = append(deps[source], d.Detour)"),
+    ('wg.ListenPort != 0 && wg.Detour.Tag != ""', 'wg.ListenPort != 0 && wg.Detour != ""'),
+    ("var members []option.OutboundReference", "var members []string"),
+    ('if g.Default.Tag != "" && sanitizeDefaultReference(g.Default, members, peer0).Tag == "" {',
+     'if g.Default != "" && sanitizeDefaultReference(g.Default, members, peer0) == "" {'),
+    ('if g.Detour.Tag != "" {', 'if g.Detour != "" {'),
+    ('if strings.TrimSpace(m.Tag) == "" || !nodes[m.Tag] {',
+     'if strings.TrimSpace(m) == "" || !nodes[m] {'),
+    ("deps[src] = append(deps[src], m.Tag)", "deps[src] = append(deps[src], m)"),
+    ('check(o.Route.Final.Tag, "route.final")', 'check(o.Route.Final, "route.final")'),
+    ("check(rs.RemoteOptions.DownloadDetour.Tag,", "check(rs.RemoteOptions.DownloadDetour,"),
+])
+
+patch("libcore/ruleset.go", [
+    ("""\t\tif len(rs.RemoteOptions.DownloadDetour.Parameters) > 0 ||
+\t\t\t(rs.RemoteOptions.HTTPClient != nil && !rs.RemoteOptions.HTTPClient.IsEmpty()) {""",
+     """\t\tif rs.RemoteOptions.HTTPClient != nil && !rs.RemoteOptions.HTTPClient.IsEmpty() {"""),
+])
+
 patch("libcore/sniff_override.go", [
     ("""\tif _, isParameterized := ob.(adapter.ParameterizedOutbound); isParameterized {
 \t\treturn ob, nil

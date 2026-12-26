@@ -276,7 +276,17 @@ patch("libcore/utls_compat.go", [
 ])
 
 patch("libcore/remote_rules.go", [
-    ("\t\t\tlen(opt.DownloadDetour.Parameters) > 0 ||\n", ""),
+    ('if opt.DownloadDetour.Tag != "" || len(opt.DownloadDetour.Parameters) > 0 {',
+     'if opt.DownloadDetour != "" {'),
+    ("""\tif len(opt.DownloadDetour.Parameters) > 0 {
+\t\tif managedMarker {
+\t\t\trs.RemoteOptions.InitialPath = ""
+\t\t}
+\t\tcontinue
+\t}
+""", ""),
+    (' && len(route.Final.Parameters) == 0', ''),
+    ("route.Final.Tag", "route.Final"),
     ("opt.DownloadDetour.Tag", "opt.DownloadDetour"),
 ])
 
@@ -406,11 +416,12 @@ for f in pathlib.Path("app/src/main/res").glob("values*/strings.xml"):
 # Kernel registration whitelist (libcore/box_include.go)
 patch("libcore/box_include.go", [
     ('"github.com/sagernet/sing-box/protocol/http"',
-     '"github.com/sagernet/sing-box/protocol/http"\n\t"github.com/sagernet/sing-box/protocol/ikev2"\n\t"github.com/sagernet/sing-box/protocol/masque"\n\t"github.com/sagernet/sing-box/protocol/openconnect"\n\t"github.com/sagernet/sing-box/protocol/openvpn"\n\t"github.com/sagernet/sing-box/protocol/trusttunnel"'),
+     '"github.com/sagernet/sing-box/protocol/http"\n\t"github.com/sagernet/sing-box/protocol/ikev2"\n\t"github.com/sagernet/sing-box/protocol/openconnect"\n\t"github.com/sagernet/sing-box/protocol/openvpn"\n\t"github.com/sagernet/sing-box/protocol/trusttunnel"'),
     ("\tjuicity.RegisterOutbound(registry)",
      "\tjuicity.RegisterOutbound(registry)\n\ttrusttunnel.RegisterOutbound(registry)"),
     ("\twireguard.RegisterEndpoint(registry)",
      "\twireguard.RegisterEndpoint(registry)\n\tmasque.RegisterEndpoint(registry)\n\topenvpn.RegisterEndpoint(registry)\n\topenconnect.RegisterEndpoint(registry)\n\tikev2.RegisterEndpoint(registry)"),
+    ('\tendpoint.Register[option.MASQUEClientEndpointOptions](registry, C.TypeMASQUEClient, masque.NewClientEndpoint)\n', ''),
 ])
 
 # ProxyEntity: one LxBean column, five types
@@ -506,8 +517,8 @@ patch("app/src/main/java/io/nekohasekai/sagernet/fmt/TypeMap.kt", [
 patch("app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt", [
     ("import io.nekohasekai.sagernet.fmt.snell.SnellBean",
      "import io.nekohasekai.sagernet.fmt.lx.LxBean\nimport io.nekohasekai.sagernet.fmt.lx.buildSingBoxOutboundLxBean\nimport io.nekohasekai.sagernet.fmt.snell.SnellBean"),
-    ('private val ENDPOINT_TYPES = setOf("wireguard")',
-     'private val ENDPOINT_TYPES = setOf("wireguard", "openvpn-client", "openconnect", "ikev2-client", "masque-client")'),
+    ('private val ENDPOINT_TYPES = setOf("wireguard", MASQUE_CLIENT)',
+     'private val ENDPOINT_TYPES = setOf("wireguard", MASQUE_CLIENT, "openvpn-client", "openconnect", "ikev2-client")'),
     ("is SnellBean -> buildSingBoxOutboundSnellBean(bean)",
      "is SnellBean -> buildSingBoxOutboundSnellBean(bean)\n                    is LxBean -> buildSingBoxOutboundLxBean(bean)"),
 ])
